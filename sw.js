@@ -8,7 +8,7 @@
  * ce sera ajouté plus tard si besoin (ex. cache des réponses API).
  */
 
-const CACHE_VERSION = 'fx-terminal-shell-v186';
+const CACHE_VERSION = 'fx-terminal-shell-v187';
 
 const APP_SHELL = [
   './',
@@ -42,6 +42,14 @@ const APP_SHELL = [
   './riskcalc.js',
   './macro.js',
   './devise.js',
+  './img/devise/USD.svg',
+  './img/devise/EUR.svg',
+  './img/devise/JPY.svg',
+  './img/devise/GBP.svg',
+  './img/devise/CHF.svg',
+  './img/devise/CAD.svg',
+  './img/devise/AUD.svg',
+  './img/devise/NZD.svg',
   './icon-192.png',
   './icon-512.png',
   './icon-180.png',
