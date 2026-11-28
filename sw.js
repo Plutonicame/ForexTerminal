@@ -8,7 +8,7 @@
  * ce sera ajouté plus tard si besoin (ex. cache des réponses API).
  */
 
-const CACHE_VERSION = 'fx-terminal-shell-v188';
+const CACHE_VERSION = 'fx-terminal-shell-v189';
 
 const APP_SHELL = [
   './',

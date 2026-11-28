@@ -223,7 +223,7 @@
     v._borders.entities.values.forEach((e) => {
       if (!e.polyline) return;
       e.polyline.material = mat;
-      e.polyline.depthFailMaterial = mat; // reste visible au-dessus du relief des tuiles 3D de Google
+      e.polyline.depthFailMaterial = undefined; // surtout pas : les frontières de l'autre côté de la Terre apparaîtraient à travers le globe
       e.polyline.width = 1;
     });
   }
