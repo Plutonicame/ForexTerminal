@@ -217,8 +217,10 @@
 
   /* ---------------- Clic sur un pays = page de sa devise ---------------- */
   const COUNTRIES_URLS = [
+    // 50 m : mêmes tracés que les frontières affichées, pour que la teinte au survol colle aux traits
+    'https://cdn.jsdelivr.net/gh/nvkelso/natural-earth-vector@v5.1.2/geojson/ne_50m_admin_0_countries.geojson',
+    'https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/ne_50m_admin_0_countries.geojson',
     'https://cdn.jsdelivr.net/gh/nvkelso/natural-earth-vector@v5.1.2/geojson/ne_110m_admin_0_countries.geojson',
-    'https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/ne_110m_admin_0_countries.geojson',
   ];
   // pays -> devise (codes ISO à 2 et 3 lettres, selon ce que contient le fichier) ; zone euro à jour de 2026 (Bulgarie incluse)
   const CCY_OF = {};
@@ -263,9 +265,8 @@
     return inside;
   }
 
-  async function currencyAt(lon, lat) {
-    const list = await loadCountries();
-    if (!list) return null;
+  let countriesCache = null;
+  function findCcy(list, lon, lat) {
     for (const c of list) {
       for (const p of c.polys) {
         if (lon < p.x0 || lon > p.x1 || lat < p.y0 || lat > p.y1) continue;
@@ -273,6 +274,49 @@
       }
     }
     return null;
+  }
+  async function currencyAt(lon, lat) {
+    const list = await loadCountries();
+    if (!list) return null;
+    countriesCache = list;
+    return findCcy(list, lon, lat);
+  }
+
+  // Survol : le pays (et tous ceux de la même devise, ex. la zone euro) s'assombrit légèrement, à l'intérieur de ses frontières
+  function setupHover(v) {
+    const C = window.Cesium;
+    const tint = {}; // devise -> entités (créées à la 1re fois, puis seulement montrées / cachées)
+    let curCcy = null; let down = false; let raf = 0; let lastPos = null;
+    function show(ccy) {
+      if (ccy === curCcy) return;
+      if (curCcy && tint[curCcy]) tint[curCcy].forEach((e) => { e.show = false; });
+      curCcy = ccy;
+      v.canvas.style.cursor = ccy ? 'pointer' : '';
+      if (!ccy) return;
+      if (!tint[ccy]) {
+        tint[ccy] = [];
+        (countriesCache || []).filter((c) => c.ccy === ccy).forEach((c) => c.polys.forEach((p) => {
+          const flat = (ring) => C.Cartesian3.fromDegreesArray(ring.reduce((a, q) => { a.push(q[0], q[1]); return a; }, []));
+          const holes = p.rings.slice(1).map((h) => new C.PolygonHierarchy(flat(h)));
+          tint[ccy].push(v.entities.add({ polygon: { hierarchy: new C.PolygonHierarchy(flat(p.rings[0]), holes), material: C.Color.BLACK.withAlpha(0.32), classificationType: C.ClassificationType.BOTH } }));
+        }));
+      }
+      tint[ccy].forEach((e) => { e.show = true; });
+    }
+    function update() {
+      raf = 0;
+      if (!lastPos || down || !countriesCache) return;
+      const cart = v.camera.pickEllipsoid(lastPos, v.scene.globe.ellipsoid);
+      if (!cart) { show(null); return; }
+      const g = C.Cartographic.fromCartesian(cart);
+      show(findCcy(countriesCache, C.Math.toDegrees(g.longitude), C.Math.toDegrees(g.latitude)));
+    }
+    const h = new C.ScreenSpaceEventHandler(v.scene.canvas);
+    h.setInputAction((m) => { lastPos = m.endPosition; if (!raf) raf = requestAnimationFrame(update); }, C.ScreenSpaceEventType.MOUSE_MOVE);
+    h.setInputAction(() => { down = true; show(null); }, C.ScreenSpaceEventType.LEFT_DOWN);
+    h.setInputAction(() => { down = false; }, C.ScreenSpaceEventType.LEFT_UP);
+    v.canvas.addEventListener('mouseleave', () => show(null));
+    loadCountries().then((l) => { if (l) countriesCache = l; }); // chargé d'avance pour que le survol réponde tout de suite
   }
 
   async function openCountryAt(v, pos) {
@@ -284,7 +328,7 @@
     if (!ccy) return;
     const btn = document.querySelector('.menu-tab[data-tab="tab-devise"]');
     if (btn) btn.click();
-    setTimeout(() => document.dispatchEvent(new CustomEvent('fx-devise-open', { detail: { code: ccy } })), 0);
+    setTimeout(() => document.dispatchEvent(new CustomEvent('fx-devise-open', { detail: { code: ccy, from: 'tab-globe' } })), 0);
   }
 
   function styleBorders(v) {
@@ -379,6 +423,7 @@
         if (ship) selectShip(p.primitive, ship); else { selectShip(null, null); openCountryAt(v, m.position).catch((e) => console.warn('globe.js pays', e)); }
       }, C.ScreenSpaceEventType.LEFT_CLICK);
 
+      setupHover(v);
       await addGoogleTiles(v);
       applyFilters();
     })().catch((e) => {

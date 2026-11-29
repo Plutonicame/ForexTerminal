@@ -56,6 +56,8 @@
   let parts = [];      // objets à nettoyer : { destroy() }
   let moved = [];      // { panel, mark, wasHidden }
   let timer = null;
+  let from = null;     // fenêtre d'où l'on vient (ex. 'tab-globe') : la flèche de retour y ramène
+  let backBtn = null;
 
   function head(d) {
     return `<div class="dv-page-head" style="--dv-a:${d.a};--dv-b:${d.b}">
@@ -144,6 +146,7 @@
 
     clearInterval(timer);
     timer = setInterval(tick, REFRESH_MS);
+    updateBack();
   }
 
   function tick() {
@@ -175,6 +178,11 @@
     // la force des devises ajoutée à la page n'est plus un cas à mettre à jour
     if (page) page.innerHTML = '';
     engaged = false;
+    updateBack();
+  }
+
+  function updateBack() {
+    if (backBtn) backBtn.hidden = !(engaged && sec && !sec.hidden);
   }
 
   function close() {
@@ -182,6 +190,7 @@
     cur = null;
     if (page) page.hidden = true;
     if (grid) grid.hidden = false;
+    updateBack();
   }
 
   function build() {
@@ -203,12 +212,27 @@
     });
     page.addEventListener('click', (ev) => { if (ev.target.closest('[data-dv-back]')) close(); });
     document.addEventListener('fx-understand-loaded', () => { const n = page && page.querySelector('[data-slot="note"]'); if (engaged && n) n.innerHTML = noteHtml(cur); });
-    document.addEventListener('fx-devise-open', (ev) => { if (ev.detail && ev.detail.code) engage(ev.detail.code); });
+    document.addEventListener('fx-devise-open', (ev) => { if (ev.detail && ev.detail.code) { from = ev.detail.from || null; engage(ev.detail.code); } });
+    // Flèche de retour dans la barre du haut (à côté du burger) : revient d'où l'on vient, sinon à la grille des devises
+    const ref = document.getElementById('backBtn');
+    if (ref && ref.parentNode) {
+      backBtn = document.createElement('button');
+      backBtn.type = 'button'; backBtn.className = 'back-btn'; backBtn.id = 'dvBackBtn'; backBtn.hidden = true;
+      backBtn.setAttribute('aria-label', 'Retour'); backBtn.title = 'Retour';
+      backBtn.innerHTML = ref.innerHTML;
+      ref.parentNode.insertBefore(backBtn, ref.nextSibling);
+      backBtn.addEventListener('click', () => {
+        const dest = from; from = null;
+        close();
+        if (dest) { const t = document.querySelector('.menu-tab[data-tab="' + dest + '"]'); if (t) t.click(); }
+      });
+    }
     // Quand on quitte la fenêtre, les panneaux retournent dans leurs fenêtres ; on revient sur la même devise au retour.
     if (window.MutationObserver) {
       new MutationObserver(() => {
         if (sec.hidden && engaged) { const keep = cur; release(); cur = keep; }
         else if (!sec.hidden && cur && !engaged) engage(cur);
+        updateBack();
       }).observe(sec, { attributes: true, attributeFilter: ['hidden'] });
     }
   }
