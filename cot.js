@@ -283,6 +283,7 @@
     } finally {
       loading = false;
       renderAll();
+      document.dispatchEvent(new Event('fx-cot-loaded'));
     }
   }
 
@@ -293,5 +294,15 @@
     setInterval(() => { if (!document.hidden && analyseActive()) loadCot(); }, REFRESH_MS);
   });
 
-  window.Cot = { reload: loadCot };
+  // Historique hebdomadaire des institutionnels (page Devise) : [{ d, l, s }] du plus ancien au plus récent.
+  // Tant que le robot n'a pas enregistré l'historique, on se rabat sur les deux dernières semaines connues.
+  function instHistory(code) {
+    const r = rows[code]; const d = r && r.data;
+    if (!d) return null;
+    if (Array.isArray(d.history) && d.history.length > 2) return { full: true, list: d.history.map((x) => ({ d: x.d, l: Number(x.l), s: Number(x.s) })).filter((x) => x.l + x.s > 0) };
+    const one = (s) => (validSnap(s) ? { d: s.report_date, l: s.asset_mgr.long + s.lev_funds.long, s: s.asset_mgr.short + s.lev_funds.short } : null);
+    const list = [one(d.previous), one(d.current)].filter(Boolean);
+    return list.length ? { full: false, list } : null;
+  }
+  window.Cot = { reload: loadCot, instHistory };
 })();

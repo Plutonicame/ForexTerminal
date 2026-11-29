@@ -5401,7 +5401,7 @@ button.sq-btn.is-on, button.sq-btn.is-on:hover { background: var(--sqb-on-bg); b
 .dv-card .cw-title { display: none; }
 .dv-c-mw .dv-card-body { min-height: 300px; }
 .dv-mw { position: absolute; inset: 0; }
-.dv-c-strength .dv-card-body { min-height: 300px; }
+.dv-c-strength .dv-card-body { min-height: 440px; }
 .dv-c-strength .fxs-wrap { position: absolute; inset: 0; display: flex; flex-direction: column; }
 .dv-c-strength .fxs-chart { flex: 1; min-height: 0; }
 .dv-c-un .un-wrap, .dv-c-un.un-embed { padding: 0; }
@@ -5425,3 +5425,8 @@ button.sq-btn.is-on, button.sq-btn.is-on:hover { background: var(--sqb-on-bg); b
 @media (max-width: 900px) { .dv-c-mw .dv-card-body, .dv-c-strength .dv-card-body { min-height: 340px; } }
 
 .dv-seas-periods { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+
+.intra-hist-top--inst { background: var(--cot-inst-long); }
+.intra-hist-bot--inst { background: var(--cot-inst-short); }
+.intra-dot--inst-long { background: var(--cot-inst-long); }
+.intra-dot--inst-short { background: var(--cot-inst-short); }

@@ -459,7 +459,8 @@
     }
     const W = Math.max(inst.compact ? 200 : 320, host.clientWidth || 800);
     const H = inst.compact ? Math.max(260, host.clientHeight || 300) : (W < 560 ? 300 : 380);
-    const m = { l: 52, r: 14, t: 14, b: 28 };
+    const axisRight = !!inst.pick; // page d'une devise : échelle des % à droite, étirable à la souris (comme TradingView)
+    const m = axisRight ? { l: 14, r: 56, t: 14, b: 28 } : { l: 52, r: 14, t: 14, b: 28 };
     const ws = Math.floor(new Date(fxData.week_start).getTime() / 1000);
     const fx0 = ws; const fx1 = ws + 5 * DAY;
     if (inst.view && (inst.view.ws !== ws || inst.view.b - inst.view.a >= fx1 - fx0 - 60)) inst.view = null;
@@ -492,6 +493,7 @@
     shown.forEach((c) => vis[c].forEach((p) => { if (p[1] < lo) lo = p[1]; if (p[1] > hi) hi = p[1]; }));
     if (hi - lo < 0.2) { hi = Math.max(hi, 0.1); lo = Math.min(lo, -0.1); }
     const pad = (hi - lo) * (inst.compact ? 0.03 : 0.08); lo -= pad; hi += pad;
+    if (axisRight && inst.yz && inst.yz !== 1) { const mid = (hi + lo) / 2; const half = ((hi - lo) / 2) * inst.yz; lo = mid - half; hi = mid + half; }
     const step = niceStep(hi - lo, 6);
     // Overwatch : l'axe colle aux données (pas d'arrondi au repère suivant)
     const y0 = inst.compact ? lo : Math.floor(lo / step) * step; const y1 = inst.compact ? hi : Math.ceil(hi / step) * step;
@@ -504,7 +506,7 @@
     for (let v = inst.compact ? Math.ceil(y0 / step - 1e-9) * step : y0; v <= (inst.compact ? y1 + 1e-9 : y1 + step / 2); v += step) {
       const y = Y(v);
       svg('line', { x1: m.l, x2: W - m.r, y1: y, y2: y, stroke: grid, 'stroke-width': 1 }, root);
-      const t = svg('text', { x: m.l - 8, y: y + 4, 'text-anchor': 'end', fill: txt, 'font-size': 11, 'font-family': 'var(--mono)' }, root);
+      const t = svg('text', { x: axisRight ? W - m.r + 8 : m.l - 8, y: y + 4, 'text-anchor': axisRight ? 'start' : 'end', fill: txt, 'font-size': 11, 'font-family': 'var(--mono)' }, root);
       t.textContent = v.toFixed(step < 0.1 ? 2 : 1) + '%';
     }
     // repères de jours : lundi 00 h à vendredi 00 h (heure de Paris)
@@ -525,7 +527,7 @@
 
     shown.forEach((c) => {
       const pts = vis[c].map((p) => `${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join(' ');
-      svg('polyline', { points: pts, fill: 'none', stroke: cssVar('--fxs-' + c.toLowerCase(), '#888', host), 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }, root);
+      svg('polyline', { points: pts, fill: 'none', stroke: cssVar('--fxs-' + c.toLowerCase(), '#888', host), 'stroke-width': 3, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }, root);
     });
 
     // survol : repère vertical + info-bulle
@@ -533,6 +535,24 @@
     const tip = el('div', 'ind-tip', '', host);
     tip.hidden = true;
     const overlay = svg('rect', { x: m.l, y: m.t, width: W - m.l - m.r, height: H - m.t - m.b, fill: 'transparent' }, root);
+    if (axisRight) {
+      // échelle verticale à droite : glisser vers le bas = courbes plus plates, vers le haut = plus étirées ; double-clic ou « A » = automatique
+      const axis = svg('rect', { x: W - m.r, y: 0, width: m.r, height: H - m.b, fill: 'transparent', style: 'cursor:ns-resize;touch-action:none' }, root);
+      const tt = svg('title', {}, axis); tt.textContent = 'Glisser pour changer l\'échelle verticale · double-clic pour revenir à l\'automatique';
+      axis.addEventListener('pointerdown', (ev) => {
+        ev.preventDefault();
+        const y0p = ev.clientY; const z0 = inst.yz || 1;
+        const move = (e) => { inst.yz = Math.min(8, Math.max(0.15, z0 * Math.exp((e.clientY - y0p) / 160))); renderFx(inst); };
+        const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up); };
+        window.addEventListener('pointermove', move); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
+      });
+      axis.addEventListener('wheel', (ev) => { ev.preventDefault(); inst.yz = Math.min(8, Math.max(0.15, (inst.yz || 1) * (ev.deltaY < 0 ? 0.9 : 1.1))); renderFx(inst); }, { passive: false });
+      axis.addEventListener('dblclick', () => { inst.yz = 1; renderFx(inst); });
+      if (inst.yz && Math.abs(inst.yz - 1) > 0.01) {
+        const rb = svg('text', { x: W - m.r + 8, y: H - m.b - 8, fill: txt, 'font-size': 10, 'font-family': 'var(--mono)', style: 'cursor:pointer' }, root);
+        rb.textContent = 'AUTO'; rb.addEventListener('click', () => { inst.yz = 1; renderFx(inst); });
+      }
+    }
     const ref = shown.find((c) => vis[c].length) || shown[0];
     const P = vis[ref] || [];
     function at(ev) {

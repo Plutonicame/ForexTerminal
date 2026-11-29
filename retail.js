@@ -319,17 +319,34 @@
     }
   }
 
-  // Page d'une devise : les deux historiques (retail et retail inversé) affichés d'office, sans clic
+  // Historique hebdomadaire des institutionnels (données du robot COT)
+  function instInto(chart, foot, ccy) {
+    const h = window.Cot && window.Cot.instHistory ? window.Cot.instHistory(ccy) : null;
+    if (!h) { chart.innerHTML = '<p class="intra-hist-msg">Pas de données COT institutionnelles pour cette devise.</p>'; foot.textContent = ''; return; }
+    const list = h.list.slice(-52);
+    const dayFmt = (d) => { const p = String(d).split('-'); return p.length === 3 ? p[2] + '/' + p[1] + '/' + p[0].slice(2) : d; };
+    const cols = list.map((x) => {
+      const t = (x.l + x.s) || 1; const top = x.l / t * 100; const bot = 100 - top;
+      return `<div class="intra-hist-col" title="${dayFmt(x.d)} : Long ${top.toFixed(1).replace('.', ',')} % · Short ${bot.toFixed(1).replace('.', ',')} %"><div class="intra-hist-top intra-hist-top--inst" style="height:${top.toFixed(2)}%"></div><div class="intra-hist-bot intra-hist-bot--inst" style="height:${bot.toFixed(2)}%"></div></div>`;
+    }).join('');
+    chart.innerHTML = `<div class="intra-hist-axis"><span>100 %</span><span>50 %</span><span>0 %</span></div><div class="intra-hist-cols">${cols}<i class="intra-hist-mid"></i></div>`;
+    foot.textContent = `${dayFmt(list[0].d)} → ${dayFmt(list[list.length - 1].d)} · ${list.length} semaine${list.length > 1 ? 's' : ''}` + (h.full ? '' : ' (l\'historique complet arrive avec la prochaine mise à jour du robot COT)');
+  }
+
+  // Page d'une devise : historiques affichés d'office, sans clic — COT retail (30 jours) et COT institutionnel (hebdomadaire)
   function mountHist(host, ccy) {
     if (!host) return null;
-    const one = (contra) => `<div class="intra-hist-card intra-hist-card--inline">
-      <div class="intra-hist-head"><span class="intra-hist-title">${esc(ccy)} · ${contra ? 'COT Retail inversé' : 'COT Retail'} · 30 derniers jours</span></div>
-      <div class="intra-hist-legend"><span><i class="intra-dot intra-dot--${contra ? 'contra-long' : 'retail-long'}"></i>${contra ? 'Lecture haussière (en haut)' : 'Acheteurs (en haut)'}</span><span><i class="intra-dot intra-dot--${contra ? 'contra-short' : 'retail-short'}"></i>${contra ? 'Lecture baissière (en bas)' : 'Vendeurs (en bas)'}</span></div>
+    const card = (title, legend, key) => `<div class="intra-hist-card intra-hist-card--inline" data-hist="${key}">
+      <div class="intra-hist-head"><span class="intra-hist-title">${esc(ccy)} · ${title}</span></div>
+      <div class="intra-hist-legend">${legend}</div>
       <div class="intra-hist-chart"><p class="intra-hist-msg">Chargement…</p></div><p class="intra-hist-foot"></p></div>`;
-    host.innerHTML = one(false) + one(true);
-    const cards = host.querySelectorAll('.intra-hist-card');
-    const draw = () => { [false, true].forEach((c, i) => histInto(cards[i].querySelector('.intra-hist-chart'), cards[i].querySelector('.intra-hist-foot'), ccy, c)); };
+    host.innerHTML = card('COT Retail · 30 derniers jours', '<span><i class="intra-dot intra-dot--retail-long"></i>Acheteurs (en haut)</span><span><i class="intra-dot intra-dot--retail-short"></i>Vendeurs (en bas)</span>', 'retail')
+      + card('COT Institutionnels · 52 dernières semaines', '<span><i class="intra-dot intra-dot--inst-long"></i>Long (en haut)</span><span><i class="intra-dot intra-dot--inst-short"></i>Short (en bas)</span>', 'inst');
+    const q = (k) => { const el = host.querySelector(`[data-hist="${k}"]`); return [el.querySelector('.intra-hist-chart'), el.querySelector('.intra-hist-foot')]; };
+    const draw = () => { histInto(...q('retail'), ccy, false); instInto(...q('inst'), ccy); };
     draw();
+    const onCot = () => { if (host.isConnected) draw(); else document.removeEventListener('fx-cot-loaded', onCot); };
+    document.addEventListener('fx-cot-loaded', onCot);
     return { reload: draw };
   }
 

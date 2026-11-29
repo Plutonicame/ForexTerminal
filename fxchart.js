@@ -138,6 +138,17 @@
 
   /* ---------- graphique ---------- */
   const tfLabel = (k) => tfOf(k).label;
+  /* Curseur synchronisé entre tous les graphiques (comme TradingView) : la croix d'un graphique apparaît en pointillés sur les autres,
+   * en ligne verticale si la date existe chez eux, en ligne horizontale si ce prix est dans leur échelle (les deux si les deux). */
+  const peers = new Set();
+  let shared = null; // { src, t, price }
+  function setShared(next) {
+    if (shared === next) return;
+    if (shared && next && shared.src === next.src && shared.t === next.t && shared.price === next.price) return;
+    shared = next;
+    peers.forEach((p) => { if (!next || p !== next.src) p.redraw(); });
+  }
+
   function create(host, opts) {
     const o = Object.assign({ currency: 'USD', name: 'USD', big: false, tf: '60' }, opts || {});
     const st = { tf: settings().tf, style: 'candles', bars: [], right: 0, bw: 8, auto: true, log: false, man: [0, 1], cross: null, drag: null, pointers: new Map(), w: 0, h: 0, msg: 'Chargement…' };
@@ -153,6 +164,7 @@
     main.append(cv, legend, kb);
     const ranges = document.createElement('div'); ranges.className = 'fxc-ranges';
     if (o.big) host.append(bar, main, ranges); else host.append(main);
+    const me = { redraw: () => redraw() };
     const ctx = cv.getContext('2d');
     const kbIn = kb.querySelector('input');
     const kbHint = kb.querySelector('.fxc-kb-hint');
@@ -326,7 +338,37 @@
         const tw = ctx.measureText(tl).width + 14; const tx = Math.max(0, Math.min(pw - tw, cx - tw / 2));
         ctx.fillStyle = lab; ctx.fillRect(tx, ph + 1, tw, AXIS_H - 2); ctx.fillStyle = labT; ctx.textAlign = 'center'; ctx.fillText(tl, tx + tw / 2, ph + AXIS_H / 2 + 1);
         setLegend(idx);
-      } else setLegend(st.bars.length - 1);
+        setShared({ src: me, t: k.t, price: yToPrice(cr.y) });
+      } else {
+        setLegend(st.bars.length - 1);
+        const sh = shared;
+        if (sh && sh.src !== me && !cr) {
+          const lab = cssVar('--mw-label-bg', '#2a2e39'); const labT = cssVar('--mw-label-text', '#ffffff');
+          ctx.save(); ctx.setLineDash([4, 4]); ctx.strokeStyle = cross;
+          // même date ? (dernière barre commencée avant l'instant survolé, et qui le contient)
+          const nb = st.bars.length; let i0 = 0; let i1 = nb - 1; let idx = -1;
+          while (i0 <= i1) { const m = (i0 + i1) >> 1; if (st.bars[m].t <= sh.t) { idx = m; i0 = m + 1; } else i1 = m - 1; }
+          if (idx >= 0 && sh.t - st.bars[idx].t < tf.step) {
+            const cx = Math.round(xOf(idx)) + 0.5;
+            if (cx >= 0 && cx <= pw) {
+              ctx.beginPath(); ctx.moveTo(cx, 0); ctx.lineTo(cx, ph); ctx.stroke();
+              const tl = tf.step >= 86400 ? F.fullD.format(new Date(st.bars[idx].t * 1000)) : F.full.format(new Date(st.bars[idx].t * 1000));
+              const tw = ctx.measureText(tl).width + 14; const tx = Math.max(0, Math.min(pw - tw, cx - tw / 2));
+              ctx.setLineDash([]); ctx.fillStyle = lab; ctx.fillRect(tx, ph + 1, tw, AXIS_H - 2); ctx.fillStyle = labT; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(tl, tx + tw / 2, ph + AXIS_H / 2 + 1);
+              ctx.setLineDash([4, 4]);
+            }
+          }
+          // même prix ? (dans l'échelle visible de ce graphique)
+          if (sh.price > 0) {
+            const cy = Math.round(Y(sh.price)) + 0.5;
+            if (cy >= 0 && cy <= ph) {
+              ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(pw, cy); ctx.stroke();
+              ctx.setLineDash([]); ctx.fillStyle = lab; ctx.fillRect(pw, cy - 9, AXIS_W, 18); ctx.fillStyle = labT; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(dfmt(sh.price, 3), pw + 8, cy);
+            }
+          }
+          ctx.restore();
+        }
+      }
     }
     function setLegend(idx) {
       const k = st.bars[idx]; if (!k) { legend.innerHTML = `<b>${o.name}</b>`; return; }
@@ -390,7 +432,7 @@
     const up = (ev) => { st.pointers.delete(ev.pointerId); if (st.pointers.size < 2 && st.drag && st.drag.pinch) st.drag = null; if (!st.pointers.size) st.drag = null; };
     cv.addEventListener('pointerup', up);
     cv.addEventListener('pointercancel', up);
-    cv.addEventListener('pointerleave', (ev) => { if (ev.pointerType === 'mouse' && !st.drag) { st.cross = null; redraw(); } });
+    cv.addEventListener('pointerleave', (ev) => { if (ev.pointerType === 'mouse' && !st.drag) { st.cross = null; if (shared && shared.src === me) setShared(null); redraw(); } });
     cv.addEventListener('dblclick', (ev) => {
       const p = pos(ev);
       if (p.x > plotW()) st.auto = true; else fit(0);
@@ -507,8 +549,8 @@
     if (ro) ro.observe(main);
     syncBtns();
     load(false, true);
-    liveSubs.add(applyLive); tickSubs.add(redraw); startLive();
-    return { reload: () => load(true, false), resetView, redraw, destroy() { if (ro) ro.disconnect(); liveSubs.delete(applyLive); tickSubs.delete(redraw); }, el: host, setTf };
+    liveSubs.add(applyLive); tickSubs.add(redraw); peers.add(me); startLive();
+    return { reload: () => load(true, false), resetView, redraw, destroy() { if (ro) ro.disconnect(); liveSubs.delete(applyLive); tickSubs.delete(redraw); peers.delete(me); if (shared && shared.src === me) setShared(null); }, el: host, setTf };
   }
 
   window.FXChart = { create, TFS, parseTf, settings, saveSettings };
