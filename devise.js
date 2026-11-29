@@ -117,6 +117,9 @@
     // 2. Panneaux existants déplacés
     takePanel('rates', code, slot('rates'));
     takePanel('cot', code, slot('cot'));
+    const sp = document.createElement('div'); sp.className = 'dv-seas-periods';
+    slot('seas').appendChild(sp);
+    if (window.Seasonality && window.Seasonality.mountPeriods) parts.push(window.Seasonality.mountPeriods(sp));
     takePanel('seasonality', code, slot('seas'));
     takePanel('speeches', code, slot('speeches'));
     // 3. Historique COT retail (30 j) affiché d'office

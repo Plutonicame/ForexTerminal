@@ -215,6 +215,78 @@
     return loadBorders.p;
   }
 
+  /* ---------------- Clic sur un pays = page de sa devise ---------------- */
+  const COUNTRIES_URLS = [
+    'https://cdn.jsdelivr.net/gh/nvkelso/natural-earth-vector@v5.1.2/geojson/ne_110m_admin_0_countries.geojson',
+    'https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/ne_110m_admin_0_countries.geojson',
+  ];
+  // pays -> devise (codes ISO à 2 et 3 lettres, selon ce que contient le fichier) ; zone euro à jour de 2026 (Bulgarie incluse)
+  const CCY_OF = {};
+  [
+    ['USD', 'US USA'], ['CAD', 'CA CAN'], ['CHF', 'CH CHE LI LIE'], ['AUD', 'AU AUS'], ['NZD', 'NZ NZL'], ['JPY', 'JP JPN'], ['GBP', 'GB GBR'],
+    ['EUR', 'AT AUT BE BEL BG BGR CY CYP DE DEU EE EST ES ESP FI FIN FR FRA GR GRC HR HRV IE IRL IT ITA LT LTU LU LUX LV LVA MT MLT NL NLD PT PRT SI SVN SK SVK AD AND MC MCO SM SMR VA VAT ME MNE XK XKX KOS'],
+  ].forEach(([c, list]) => list.split(' ').forEach((k) => { CCY_OF[k] = c; }));
+
+  function loadCountries() {
+    if (loadCountries.p) return loadCountries.p;
+    loadCountries.p = (async () => {
+      for (const url of COUNTRIES_URLS) {
+        try {
+          const r = await fetch(url);
+          if (!r.ok) continue;
+          const j = await r.json();
+          if (j && Array.isArray(j.features) && j.features.length) {
+            // On ne garde que les pays des 8 devises, avec leur boîte englobante pour un test rapide
+            return j.features.map((f) => {
+              const p = f.properties || {};
+              let ccy = null;
+              for (const k of [p.ISO_A2_EH, p.ISO_A2, p.ADM0_A3, p.ISO_A3_EH, p.ISO_A3, p.SOV_A3]) if (k && CCY_OF[k]) { ccy = CCY_OF[k]; break; }
+              if (!ccy || !f.geometry) return null;
+              const polys = f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.type === 'MultiPolygon' ? f.geometry.coordinates : [];
+              return { ccy, polys: polys.map((rings) => { let x0 = 180, x1 = -180, y0 = 90, y1 = -90; rings[0].forEach(([x, y]) => { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }); return { rings, x0, x1, y0, y1 }; }) };
+            }).filter(Boolean);
+          }
+        } catch (e) { /* lien suivant */ }
+      }
+      loadCountries.p = null;
+      return null;
+    })();
+    return loadCountries.p;
+  }
+
+  function inRing(x, y, ring) {
+    let inside = false;
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      const xi = ring[i][0], yi = ring[i][1], xj = ring[j][0], yj = ring[j][1];
+      if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside;
+    }
+    return inside;
+  }
+
+  async function currencyAt(lon, lat) {
+    const list = await loadCountries();
+    if (!list) return null;
+    for (const c of list) {
+      for (const p of c.polys) {
+        if (lon < p.x0 || lon > p.x1 || lat < p.y0 || lat > p.y1) continue;
+        if (inRing(lon, lat, p.rings[0]) && !p.rings.slice(1).some((h) => inRing(lon, lat, h))) return c.ccy;
+      }
+    }
+    return null;
+  }
+
+  async function openCountryAt(v, pos) {
+    const C = window.Cesium;
+    const cart = v.camera.pickEllipsoid(pos, v.scene.globe.ellipsoid);
+    if (!cart) return; // clic dans le ciel
+    const g = C.Cartographic.fromCartesian(cart);
+    const ccy = await currencyAt(C.Math.toDegrees(g.longitude), C.Math.toDegrees(g.latitude));
+    if (!ccy) return;
+    const btn = document.querySelector('.menu-tab[data-tab="tab-devise"]');
+    if (btn) btn.click();
+    setTimeout(() => document.dispatchEvent(new CustomEvent('fx-devise-open', { detail: { code: ccy } })), 0);
+  }
+
   function styleBorders(v) {
     const C = window.Cesium;
     if (!v || !C || !v._borders) return;
@@ -304,7 +376,7 @@
       handler.setInputAction((m) => {
         const p = v.scene.pick(m.position);
         const ship = p && p.id && p.id.fxShip;
-        if (ship) selectShip(p.primitive, ship); else selectShip(null, null);
+        if (ship) selectShip(p.primitive, ship); else { selectShip(null, null); openCountryAt(v, m.position).catch((e) => console.warn('globe.js pays', e)); }
       }, C.ScreenSpaceEventType.LEFT_CLICK);
 
       await addGoogleTiles(v);

@@ -5423,3 +5423,5 @@ button.sq-btn.is-on, button.sq-btn.is-on:hover { background: var(--sqb-on-bg); b
 .dv-c-rates > .dv-card-title, .dv-c-cot > .dv-card-title, .dv-c-strength > .dv-card-title, .dv-c-speeches > .dv-card-title { display: none; }
 
 @media (max-width: 900px) { .dv-c-mw .dv-card-body, .dv-c-strength .dv-card-body { min-height: 340px; } }
+
+.dv-seas-periods { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }

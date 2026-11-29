@@ -367,7 +367,32 @@
     return p ? completeYears(p).length : 0;
   }
 
+  // Sélecteurs de période supplémentaires (page d'une devise) : ils partagent la période de la fenêtre Saisonnalité
+  const periodHosts = [];
+  function periodChips() {
+    const n = availableYears();
+    const opts = PERIODS.filter((y) => !loaded || y <= n);
+    return opts.map((y) => `<button type="button" class="seas-chip${period === y ? ' is-active' : ''}" data-period="${y}" aria-pressed="${period === y}">${y === 1 ? '1 an' : y + ' ans'}</button>`).join('')
+      + `<button type="button" class="seas-chip${period === 0 ? ' is-active' : ''}" data-period="0" aria-pressed="${period === 0}">Max${loaded && n ? ' (' + n + ' ans)' : ''}</button>`;
+  }
+  function setPeriod(p) {
+    period = p;
+    try { localStorage.setItem(LS_PERIOD, String(period)); } catch (e) { /* ignoré */ }
+    renderToolbar(); renderAll();
+  }
+  function mountPeriods(host) {
+    if (!host) return null;
+    host.classList.add('seas-periods', 'seas-periods--inline');
+    host.setAttribute('role', 'group'); host.setAttribute('aria-label', 'Période de comparaison');
+    const onClick = (ev) => { const c = ev.target.closest('[data-period]'); if (c) setPeriod(Number(c.dataset.period)); };
+    host.addEventListener('click', onClick);
+    host.innerHTML = periodChips();
+    periodHosts.push(host);
+    return { destroy() { host.removeEventListener('click', onClick); const i = periodHosts.indexOf(host); if (i >= 0) periodHosts.splice(i, 1); } };
+  }
+
   function renderToolbar() {
+    for (let i = periodHosts.length - 1; i >= 0; i--) { if (periodHosts[i].isConnected) periodHosts[i].innerHTML = periodChips(); else periodHosts.splice(i, 1); }
     if (!toolbar) return;
     const n = availableYears();
     const opts = PERIODS.filter((y) => !loaded || y <= n);
@@ -399,12 +424,7 @@
     sec.insertBefore(note, host);
     toolbar.addEventListener('click', (ev) => {
       const c = ev.target.closest('[data-period]');
-      if (c) {
-        period = Number(c.dataset.period);
-        try { localStorage.setItem(LS_PERIOD, String(period)); } catch (e) { /* ignoré */ }
-        renderToolbar(); renderAll();
-        return;
-      }
+      if (c) { setPeriod(Number(c.dataset.period)); return; }
       if (ev.target.closest('.seas-spread-btn')) {
         spreadOn = !spreadOn;
         try { localStorage.setItem(LS_SPREAD, spreadOn ? '1' : '0'); } catch (e) { /* ignoré */ }
@@ -441,6 +461,7 @@
   }
 
   window.Seasonality = {
+    mountPeriods,
     mountMonth,
     refresh() { ensureToolbar(); load(false).then(renderAll); renderAll(); },
   };
