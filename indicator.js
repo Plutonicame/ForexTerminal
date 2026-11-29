@@ -399,14 +399,17 @@
 
   /* ---------------- Force des devises ---------------- */
   function newFxInst(wrap, compact) {
-    const inst = { wrap, view: null, compact, only: null };
+    const inst = { wrap, view: null, compact, pick: null };
     fxInsts.push(inst);
     wrap.querySelector('[data-fxs-legend]').addEventListener('click', (event) => {
       if (event.target.closest('[data-fxs-reset]')) { inst.view = null; renderFx(inst); return; }
       const b = event.target.closest('[data-cur]');
       if (!b) return;
-      if (inst.only) return;
       const c = b.dataset.cur;
+      if (inst.pick) { // page d'une devise : sélection propre à ce graphique (une devise au départ, les autres pour comparer)
+        if (inst.pick.has(c)) { if (inst.pick.size > 1) inst.pick.delete(c); } else inst.pick.add(c);
+        renderFx(inst); return;
+      }
       if (hidden.has(c)) hidden.delete(c); else hidden.add(c);
       saveHidden();
       renderFx();
@@ -424,7 +427,7 @@
       <div class="fxs-chart" data-fxs-chart><p class="ind-empty">Chargement…</p></div>`;
     host.appendChild(w);
     const inst = newFxInst(w, true);
-    if (only) { inst.only = only; w.__only = only; } // page d'une devise : seule cette courbe est tracée
+    if (only) { inst.pick = new Set([only]); w.__pick = inst.pick; } // page d'une devise : seule cette courbe est tracée
     if (window.ResizeObserver) { let t = null; new ResizeObserver(() => { clearTimeout(t); t = setTimeout(() => renderFx(inst), 150); }).observe(host); }
     if (fxData) renderFx(inst);
     loadFx();
@@ -436,9 +439,9 @@
     const box = wrapFx.querySelector('[data-fxs-legend]');
     const s = fxData && fxData.series;
     const n = s && s.t ? s.t.length : 0;
-    box.innerHTML = CURRENCIES.filter((c) => !wrapFx.__only || c === wrapFx.__only).map((c) => {
+    box.innerHTML = CURRENCIES.map((c) => {
       const last = n && s[c] ? s[c][n - 1] : null;
-      const off = !wrapFx.__only && hidden.has(c);
+      const off = wrapFx.__pick ? !wrapFx.__pick.has(c) : hidden.has(c);
       return `<button type="button" class="fxs-chip${off ? ' is-off' : ''}" data-cur="${c}" aria-pressed="${off ? 'false' : 'true'}" style="--chip:var(--fxs-${c.toLowerCase()})"><span class="fxs-dot"></span><span class="fxs-cur">${c}</span><span class="fxs-val">${last == null ? '' : fmt(last, 2) + '%'}</span></button>`;
     }).join('') + '<button type="button" class="fxs-reset" data-fxs-reset title="Replacer le graphique (tout afficher)" aria-label="Replacer le graphique"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 15l4-5 3 3 5-7"/></svg></button>';
   }
@@ -470,7 +473,7 @@
       while (b - a > 1) { const mid = (a + b) >> 1; if (T[mid] <= t) a = mid; else b = mid; }
       return arr[a] + (arr[b] - arr[a]) * ((t - T[a]) / ((T[b] - T[a]) || 1));
     };
-    const shown = inst.only ? CURRENCIES.filter((c) => c === inst.only && s[c]) : CURRENCIES.filter((c) => !hidden.has(c) && s[c]);
+    const shown = inst.pick ? CURRENCIES.filter((c) => inst.pick.has(c) && s[c]) : CURRENCIES.filter((c) => !hidden.has(c) && s[c]);
     const vis = {};
     let nvis = 0;
     shown.forEach((c) => {

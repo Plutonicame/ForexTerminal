@@ -5390,17 +5390,20 @@ button.sq-btn.is-on, button.sq-btn.is-on:hover { background: var(--sqb-on-bg); b
 .dv-back:hover { border-color: var(--dv-tile-hover-border); }
 .dv-page-title { position: absolute; left: 16px; bottom: 12px; display: flex; align-items: center; flex-wrap: wrap; gap: 10px; text-shadow: 0 1px 4px rgba(0,0,0,.7); }
 .dv-page-title .dv-name { font-size: 24px; }
-.dv-body { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; }
+.dv-body { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: stretch; }
 .dv-full { grid-column: 1 / -1; }
-.dv-card { min-width: 0; padding: 10px 12px 12px; background: var(--un-card-bg); border: 1px solid var(--un-card-border); border-radius: var(--radius-card); }
+.dv-card { display: flex; flex-direction: column; min-width: 0; padding: 10px 12px 12px; background: var(--un-card-bg); border: 1px solid var(--un-card-border); border-radius: var(--radius-card); }
 .dv-card-title { margin: 0 0 10px; font: 700 12px var(--mono); letter-spacing: .6px; text-transform: uppercase; color: var(--un-title); }
-.dv-card-body { min-width: 0; }
+.dv-card-body { flex: 1; min-width: 0; position: relative; }
 .dv-macro { min-width: 0; }
 .dv-macro .macro-wrap { margin-bottom: 0; }
 .dv-card .currency-panel { padding: 0; margin: 0; border: 0; background: transparent; }
 .dv-card .cw-title { display: none; }
-.dv-mw { height: 380px; }
-.dv-c-strength .fxs-chart { height: 300px; }
+.dv-c-mw .dv-card-body { min-height: 300px; }
+.dv-mw { position: absolute; inset: 0; }
+.dv-c-strength .dv-card-body { min-height: 300px; }
+.dv-c-strength .fxs-wrap { position: absolute; inset: 0; display: flex; flex-direction: column; }
+.dv-c-strength .fxs-chart { flex: 1; min-height: 0; }
 .dv-c-un .un-wrap, .dv-c-un.un-embed { padding: 0; }
 .dv-hist { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 12px; }
 .intra-hist-card--inline { max-width: none; }
@@ -5418,3 +5421,5 @@ button.sq-btn.is-on, button.sq-btn.is-on:hover { background: var(--sqb-on-bg); b
 
 /* Page devise : ces cartes ont déjà leur propre titre */
 .dv-c-rates > .dv-card-title, .dv-c-cot > .dv-card-title, .dv-c-strength > .dv-card-title, .dv-c-speeches > .dv-card-title { display: none; }
+
+@media (max-width: 900px) { .dv-c-mw .dv-card-body, .dv-c-strength .dv-card-body { min-height: 340px; } }
