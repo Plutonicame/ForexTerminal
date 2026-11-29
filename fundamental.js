@@ -312,9 +312,43 @@
   /* =========================================================
      Rendu
      ========================================================= */
+  // Mesure la hauteur voulue SANS toucher à la zone de texte : un clone invisible reçoit le même texte et les mêmes styles.
+  // (Avant, on remettait la hauteur à « auto » à chaque frappe : la page rétrécissait un instant, le navigateur recalait le
+  // défilement pour montrer le curseur, et la ligne écrite se retrouvait collée en bas de l'écran.)
+  let mirror = null;
+  function measure(ta) {
+    const w = ta.getBoundingClientRect().width;
+    if (!w) return null;
+    if (!mirror || !mirror.isConnected) {
+      mirror = document.createElement('textarea');
+      mirror.setAttribute('aria-hidden', 'true');
+      mirror.tabIndex = -1;
+      mirror.readOnly = true;
+      document.body.appendChild(mirror);
+    }
+    const cs = getComputedStyle(ta);
+    mirror.style.cssText = 'position:fixed;left:-99999px;top:0;height:0;min-height:0;visibility:hidden;overflow:hidden;resize:none;box-sizing:border-box;' +
+      'width:' + w + 'px;font:' + cs.font + ';letter-spacing:' + cs.letterSpacing + ';line-height:' + cs.lineHeight +
+      ';padding:' + cs.padding + ';border:' + cs.border + ';white-space:' + cs.whiteSpace + ';word-break:' + cs.wordBreak + ';tab-size:' + cs.tabSize;
+    mirror.value = ta.value;
+    return mirror.scrollHeight;
+  }
+
   function autosize(ta) {
+    const m = measure(ta);
+    const want = Math.max((m == null ? 0 : m) + 2, 110);
+    if (m != null) {
+      if (ta.style.height !== want + 'px') ta.style.height = want + 'px';
+      return;
+    }
+    // zone non affichée (onglet caché) : repli sur l'ancienne méthode, en gardant le défilement
+    const saved = [];
+    for (let e = ta.parentElement; e; e = e.parentElement) if (e.scrollTop) saved.push([e, e.scrollTop]);
+    const wy = window.scrollY, wx = window.scrollX;
     ta.style.height = 'auto';
     ta.style.height = Math.max(ta.scrollHeight + 2, 110) + 'px';
+    saved.forEach(([e, t]) => { if (e.scrollTop !== t) e.scrollTop = t; });
+    if (window.scrollY !== wy || window.scrollX !== wx) window.scrollTo(wx, wy);
   }
 
   function textareaFor(id) {
