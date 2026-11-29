@@ -59,7 +59,7 @@
 
   function head(d) {
     return `<div class="dv-page-head" style="--dv-a:${d.a};--dv-b:${d.b}">
-      <img class="dv-page-img" src="${art(d.code)}" alt="" decoding="async" referrerpolicy="no-referrer" style="object-position:${d.pos}">
+      <img class="dv-page-img" src="${art(d.code)}" alt="" decoding="async" referrerpolicy="no-referrer">
       <span class="dv-page-shade"></span>
       <button type="button" class="dv-back" data-dv-back aria-label="Retour aux devises">← Devises</button>
       <span class="dv-page-title"><b class="dv-name">${d.name}</b><span class="dv-code">${d.code}</span><span class="dv-country">${d.country}</span></span>
