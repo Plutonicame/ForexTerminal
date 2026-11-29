@@ -288,10 +288,14 @@
       <p class="intra-hist-foot"></p></div>`;
     document.body.appendChild(ov);
     ov.addEventListener('click', (e) => { if (e.target === ov || e.target.closest('.intra-hist-close')) closeHist(); });
-    const chart = ov.querySelector('.intra-hist-chart');
-    const foot = ov.querySelector('.intra-hist-foot');
+    histInto(ov.querySelector('.intra-hist-chart'), ov.querySelector('.intra-hist-foot'), ccy, contra);
+  }
+
+  // Dessine l'historique 30 jours dans chart/foot (pop-up ou page d'une devise)
+  async function histInto(chart, foot, ccy, contra) {
     const client = window.Auth && window.Auth.getClient ? window.Auth.getClient() : null;
     try {
+      if (!client) throw new Error('non connecté');
       const { data, error } = await client.from('retail_history').select('day,long_pct,short_pct').eq('currency', ccy).order('day', { ascending: false }).limit(30);
       if (error) throw error;
       const by = {};
@@ -315,6 +319,20 @@
     }
   }
 
+  // Page d'une devise : les deux historiques (retail et retail inversé) affichés d'office, sans clic
+  function mountHist(host, ccy) {
+    if (!host) return null;
+    const one = (contra) => `<div class="intra-hist-card intra-hist-card--inline">
+      <div class="intra-hist-head"><span class="intra-hist-title">${esc(ccy)} · ${contra ? 'COT Retail inversé' : 'COT Retail'} · 30 derniers jours</span></div>
+      <div class="intra-hist-legend"><span><i class="intra-dot intra-dot--${contra ? 'contra-long' : 'retail-long'}"></i>${contra ? 'Lecture haussière (en haut)' : 'Acheteurs (en haut)'}</span><span><i class="intra-dot intra-dot--${contra ? 'contra-short' : 'retail-short'}"></i>${contra ? 'Lecture baissière (en bas)' : 'Vendeurs (en bas)'}</span></div>
+      <div class="intra-hist-chart"><p class="intra-hist-msg">Chargement…</p></div><p class="intra-hist-foot"></p></div>`;
+    host.innerHTML = one(false) + one(true);
+    const cards = host.querySelectorAll('.intra-hist-card');
+    const draw = () => { [false, true].forEach((c, i) => histInto(cards[i].querySelector('.intra-hist-chart'), cards[i].querySelector('.intra-hist-foot'), ccy, c)); };
+    draw();
+    return { reload: draw };
+  }
+
   document.addEventListener('click', (e) => {
     const w = e.target.closest('.intra-pie-wrap--click');
     if (w) openHist(w.dataset.ccy, w.dataset.hist);
@@ -332,5 +350,5 @@
     setInterval(refreshAges, 30 * 1000);
   });
 
-  window.Retail = { reload: load };
+  window.Retail = { reload: load, mountHist };
 })();

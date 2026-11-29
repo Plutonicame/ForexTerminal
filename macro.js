@@ -24,7 +24,7 @@
   const cols = (g) => g.main.concat(openG[g.id] ? g.extra : []);
   let model = null; // dernières données reçues (pour redessiner au dépliage sans recharger)
   const MOIS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
-  let wrap = null; let loading = false; let sig = '';
+  let views = []; let loading = false; let sig = '';
 
   const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   // Sens de lecture : +1 = plus haut c'est bon (bleu), -1 = plus haut c'est mauvais (donc plus bas = bon, bleu).
@@ -95,12 +95,18 @@
     return `<tr class="mt-groups"><th rowspan="2" class="mt-ccy">Devise</th>${g1}</tr><tr class="mt-sub">${g2}</tr>`;
   }
 
-  function render() {
-    if (!wrap) return;
+  // Une vue = un tableau. La fenêtre « Données macro » a la sienne (8 devises) ; la page d'une devise en ajoute une (1 seule ligne).
+  function renderView(v) {
+    const wrap = v.wrap;
     wrap.querySelector('thead').innerHTML = headHtml();
     if (!model) return;
-    wrap.querySelector('tbody').innerHTML = CCYS.map(([k, name]) => `<tr><td class="mt-ccy"><b>${k}</b><span>${esc(name)}</span></td>${GROUPS.map((g) => cols(g).map(([i], n) => (i === 'rate' ? rateCell(model.rates[k], n === 0) : cell(model.by[`${k}.${i}`], i, n === 0, n >= g.main.length, k))).join('')).join('')}</tr>`).join('');
+    const list = v.only ? CCYS.filter(([k]) => k === v.only) : CCYS;
+    wrap.querySelector('tbody').innerHTML = list.map(([k, name]) => `<tr><td class="mt-ccy"><b>${k}</b><span>${esc(name)}</span></td>${GROUPS.map((g) => cols(g).map(([i], n) => (i === 'rate' ? rateCell(model.rates[k], n === 0) : cell(model.by[`${k}.${i}`], i, n === 0, n >= g.main.length, k))).join('')).join('')}</tr>`).join('');
     wrap.querySelector('.macro-foot').textContent = model.foot;
+  }
+  function render() {
+    views = views.filter((v) => v.wrap.isConnected);
+    views.forEach(renderView);
   }
 
   // ---------- pop-up d'une case : sorti / attendu / précédent + graphique ----------
@@ -194,34 +200,49 @@
   }
   document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') closePop(); });
 
+  function makeView(parent, only, onRate) {
+    const wrap = document.createElement('div');
+    wrap.className = 'macro-wrap' + (only ? ' macro-wrap--single' : '');
+    wrap.innerHTML = `<div class="calendar-toolbar"><span class="calendar-toolbar-title">Données macro</span></div>
+      <div class="macro-scroll"><table class="macro-table"><thead></thead>
+        <tbody><tr><td colspan="9" class="mc-empty">Chargement…</td></tr></tbody></table></div>
+      <p class="macro-foot"></p>`;
+    parent.appendChild(wrap);
+    const view = { wrap, only };
+    views.push(view);
+    wrap.addEventListener('click', (ev) => {
+      const cellEl = ev.target.closest('td.mc-click');
+      if (cellEl && cellEl.dataset.i === 'rate') {
+        if (only) { if (onRate) onRate(cellEl.dataset.k); return; } // page d'une devise : les taux sont déjà plus bas sur la page
+        const btn = document.querySelector('.menu-tab[data-tab="tab-rates"]');
+        if (btn) btn.click();
+        if (window.FXWindows) window.FXWindows.select('rates', cellEl.dataset.k);
+        return;
+      }
+      if (cellEl) { openPop(cellEl); return; }
+      const b = ev.target.closest('.mt-toggle'); if (!b) return;
+      openG[b.dataset.g] = !openG[b.dataset.g];
+      try { localStorage.setItem(OPEN_KEY, JSON.stringify(openG)); } catch (e) { /* ignore */ }
+      render();
+    });
+    renderView(view);
+    return view;
+  }
+
+  let mainView = null;
   function ensure() {
     const panel = document.getElementById(PANEL_ID);
     if (!panel) return null;
-    if (!wrap) {
-      wrap = document.createElement('div');
-      wrap.className = 'macro-wrap';
-      wrap.innerHTML = `<div class="calendar-toolbar"><span class="calendar-toolbar-title">Données macro</span></div>
-        <div class="macro-scroll"><table class="macro-table"><thead></thead>
-          <tbody><tr><td colspan="9" class="mc-empty">Chargement…</td></tr></tbody></table></div>
-        <p class="macro-foot"></p>`;
-      panel.appendChild(wrap);
-      wrap.addEventListener('click', (ev) => {
-        const cellEl = ev.target.closest('td.mc-click');
-        if (cellEl && cellEl.dataset.i === 'rate') {
-          const btn = document.querySelector('.menu-tab[data-tab="tab-rates"]');
-          if (btn) btn.click();
-          if (window.FXWindows) window.FXWindows.select('rates', cellEl.dataset.k);
-          return;
-        }
-        if (cellEl) { openPop(cellEl); return; }
-        const b = ev.target.closest('.mt-toggle'); if (!b) return;
-        openG[b.dataset.g] = !openG[b.dataset.g];
-        try { localStorage.setItem(OPEN_KEY, JSON.stringify(openG)); } catch (e) { /* ignore */ }
-        render();
-      });
-      render();
-    }
-    return wrap;
+    if (!mainView || !mainView.wrap.isConnected) mainView = makeView(panel, null);
+    return mainView.wrap;
+  }
+
+  // Page d'une devise : même tableau, mais une seule ligne. Renvoie un objet avec destroy().
+  function mount(host, ccy, opts) {
+    if (!host || !CCYS.some(([k]) => k === ccy)) return null;
+    const view = makeView(host, ccy, opts && opts.onRate);
+    if (!model) load(); // pas encore de données : lecture, puis dessin de toutes les vues
+    return { destroy() { views = views.filter((v) => v !== view); view.wrap.remove(); } };
   }
 
   async function load() {
@@ -254,7 +275,7 @@
     } catch (e) { console.warn('macro.js', e); } finally { loading = false; }
   }
 
-  window.Macro = { refresh: load };
+  window.Macro = { refresh: load, mount };
   document.addEventListener('DOMContentLoaded', () => {
     ensure();
     if (window.Auth) window.Auth.onAuthStateChange((s) => {

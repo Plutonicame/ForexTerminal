@@ -5380,7 +5380,41 @@ button.sq-btn.is-on, button.sq-btn.is-on:hover { background: var(--sqb-on-bg); b
 .dv-name { font-family: var(--sans); font-size: clamp(15px, 1.5vw, 20px); font-weight: 700; color: var(--dv-name); }
 .dv-code { padding: 1px 7px; font-family: var(--mono); font-size: 12px; font-weight: 700; letter-spacing: 1px; color: var(--dv-code); background: var(--dv-code-bg); border: 1px solid var(--dv-tile-border); border-radius: var(--radius-sm); text-shadow: none; }
 .dv-country { font-family: var(--mono); font-size: 12px; letter-spacing: .5px; color: var(--dv-country); }
+/* Page d'une devise (clic sur une case) */
+.dv-grid[hidden], .dv-page[hidden] { display: none; }
+.dv-page { padding-bottom: 28px; }
+.dv-page-head { position: relative; height: 120px; margin-bottom: 14px; overflow: hidden; background: linear-gradient(135deg, var(--dv-a), var(--dv-b)); border: 1px solid var(--dv-tile-border); border-radius: var(--radius-card); }
+.dv-page-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.dv-page-shade { position: absolute; inset: 0; background: linear-gradient(to right, var(--dv-shade) 0%, transparent 70%); }
+.dv-back { position: absolute; top: 10px; left: 12px; padding: 5px 12px; font: 600 12px var(--mono); letter-spacing: .5px; color: var(--dv-name); background: var(--dv-code-bg); border: 1px solid var(--dv-tile-border); border-radius: var(--radius-sm); cursor: pointer; }
+.dv-back:hover { border-color: var(--dv-tile-hover-border); }
+.dv-page-title { position: absolute; left: 16px; bottom: 12px; display: flex; align-items: center; flex-wrap: wrap; gap: 10px; text-shadow: 0 1px 4px rgba(0,0,0,.7); }
+.dv-page-title .dv-name { font-size: 24px; }
+.dv-body { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; }
+.dv-full { grid-column: 1 / -1; }
+.dv-card { min-width: 0; padding: 10px 12px 12px; background: var(--un-card-bg); border: 1px solid var(--un-card-border); border-radius: var(--radius-card); }
+.dv-card-title { margin: 0 0 10px; font: 700 12px var(--mono); letter-spacing: .6px; text-transform: uppercase; color: var(--un-title); }
+.dv-card-body { min-width: 0; }
+.dv-macro { min-width: 0; }
+.dv-macro .macro-wrap { margin-bottom: 0; }
+.dv-card .currency-panel { padding: 0; margin: 0; border: 0; background: transparent; }
+.dv-card .cw-title { display: none; }
+.dv-mw { height: 380px; }
+.dv-c-strength .fxs-chart { height: 300px; }
+.dv-c-un .un-wrap, .dv-c-un.un-embed { padding: 0; }
+.dv-hist { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 12px; }
+.intra-hist-card--inline { max-width: none; }
+.dv-dim { margin: 0 0 8px; font-size: 13px; color: var(--un-dim); }
+.dv-note-week { font-family: var(--mono); font-size: 11px; letter-spacing: .5px; }
+.dv-note-text { white-space: pre-wrap; font-size: 14px; line-height: 1.55; color: var(--un-text); }
+@media (max-width: 900px) {
+  .dv-body { grid-template-columns: minmax(0, 1fr); }
+  .dv-hist { grid-template-columns: minmax(0, 1fr); }
+}
 @media (max-width: 900px) {
   .dv-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: none; grid-auto-rows: auto; height: auto; min-height: 0; }
   .dv-tile { aspect-ratio: 4 / 3; }
 }
+
+/* Page devise : ces cartes ont déjà leur propre titre */
+.dv-c-rates > .dv-card-title, .dv-c-cot > .dv-card-title, .dv-c-strength > .dv-card-title, .dv-c-speeches > .dv-card-title { display: none; }

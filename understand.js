@@ -141,9 +141,9 @@
     return list.map((it, i) => `<div class="un-item un-item--${kind}"><button type="button" class="un-item-head" aria-expanded="false" data-i="${kind}-${i}"><span class="un-chev">▸</span>${esc(it.title)}</button><div class="un-item-body" hidden>${esc(it.analysis)}</div></div>`).join('');
   }
 
-  function renderBody() {
-    if (!state) return;
-    const ccy = sel;
+  // el/ccy : par défaut la fenêtre ; embedded = vue d'une page devise (sans la courbe, affichée à part)
+  function renderBody(el = bodyEl, ccy = sel, embedded = false) {
+    if (!state || !el) return;
     const b = state.bias[ccy];
     const s = strengthOf(state.series, ccy);
     const v = verdictOf(b, s);
@@ -163,19 +163,18 @@
       const why = b < 40 ? 'ton biais est haussier mais la devise recule' : b > 60 ? 'ton biais est baissier mais la devise monte' : 'ton biais est neutre mais la devise bouge fortement';
       html += `<div class="un-banner un-banner--bad">Biais non respecté : ${why}.</div><div class="un-ai" data-un-ai></div>`;
     }
-    html += `<div class="un-card">${curveSvg(state.series, ccy)}</div>`;
-    bodyEl.innerHTML = html;
-    const gh = bodyEl.querySelector('[data-un-gauge]');
+    if (!embedded) html += `<div class="un-card">${curveSvg(state.series, ccy)}</div>`;
+    el.innerHTML = html;
+    const gh = el.querySelector('[data-un-gauge]');
     if (gh && F && F.gauge && b != null) gh.appendChild(F.gauge(b));
     else if (gh) gh.remove();
-    if (v === 'bad' || (v === 'ok' && state.notes[ccy])) renderAi(false);
-    else if (v === 'ok') { const h = bodyEl.querySelector('[data-un-ai]'); if (h) h.remove(); }
+    if (v === 'bad' || (v === 'ok' && state.notes[ccy])) renderAi(false, el, ccy);
+    else if (v === 'ok') { const h = el.querySelector('[data-un-ai]'); if (h) h.remove(); }
   }
 
-  function renderAi(force) {
-    const host = bodyEl.querySelector('[data-un-ai]');
+  function renderAi(force, el = bodyEl, ccy = sel) {
+    const host = el && el.querySelector('[data-un-ai]');
     if (!host) return;
-    const ccy = sel;
     const b = state.bias[ccy];
     const note = state.notes[ccy] || '';
     const violated = verdictOf(b, strengthOf(state.series, ccy)) === 'bad';
@@ -189,7 +188,8 @@
         st.result = data.result;
       }).catch((e) => { st.error = e.message || String(e); }).finally(() => {
         st.loading = false;
-        if (sel === ccy && bodyEl.querySelector('[data-un-ai]')) renderAi(false);
+        if (bodyEl && sel === ccy && bodyEl.querySelector('[data-un-ai]')) renderAi(false, bodyEl, ccy);
+        embeds.forEach((e) => { if (e.kind === 'view' && e.ccy === ccy && e.el.isConnected && e.el.querySelector('[data-un-ai]')) renderAi(false, e.el, ccy); });
       });
     }
     if (st.loading) { host.innerHTML = '<p class="un-dim">Analyse en cours (news, données éco, discours, risque…)</p>'; return; }
@@ -210,18 +210,54 @@
     host.innerHTML = `<p class="un-verdict">${esc(r.verdict || '')}</p>${noteHtml}${split}<button type="button" class="un-btn" data-un-redo>Réanalyser</button>`;
   }
 
+  // ---------- vues d'une seule devise (page Devise) ----------
+  const embeds = [];
+  function paintEmbeds() {
+    for (let i = embeds.length - 1; i >= 0; i--) if (!embeds[i].el.isConnected) embeds.splice(i, 1);
+    embeds.forEach((e) => {
+      if (e.kind === 'strength') e.el.innerHTML = `<div class="un-card">${curveSvg(state.series, e.ccy)}</div>`;
+      else renderBody(e.el, e.ccy, true);
+    });
+  }
+  // kind : 'view' (jauge + verdict + analyse IA) ou 'strength' (courbe de force seule)
+  function mount(host, ccy, kind) {
+    if (!host || !CCYS.includes(ccy)) return null;
+    const e = { el: host, ccy, kind: kind === 'strength' ? 'strength' : 'view' };
+    host.classList.add('un-wrap', 'un-embed');
+    host.innerHTML = '<p class="un-dim">Chargement…</p>';
+    if (e.kind === 'view') {
+      host.addEventListener('click', (ev) => {
+        const h = ev.target.closest('.un-item-head');
+        if (h) {
+          const open = h.getAttribute('aria-expanded') !== 'true';
+          h.setAttribute('aria-expanded', String(open));
+          h.querySelector('.un-chev').textContent = open ? '▾' : '▸';
+          h.nextElementSibling.hidden = !open;
+          return;
+        }
+        if (ev.target.closest('[data-un-redo]')) renderAi(true, host, ccy);
+      });
+    }
+    embeds.push(e);
+    if (state) paintEmbeds(); else load();
+    return { reload: load, destroy() { const k = embeds.indexOf(e); if (k >= 0) embeds.splice(k, 1); host.innerHTML = ''; } };
+  }
+
   async function load() {
     if (loading) return;
     loading = true;
     try {
       const [t, series] = await Promise.all([loadTree(), loadStrength()]);
       state = { weekName: t.weekName, month: t.month, year: t.year, nodes: t.nodes, notes: t.notes, weekNote: t.weekNote, bias: currentBiases(t.nodes), series };
-      renderTabs();
-      renderBody();
+      if (tabsEl) { renderTabs(); renderBody(); }
+      paintEmbeds();
+      document.dispatchEvent(new Event('fx-understand-loaded'));
     } catch (e) {
       state = null;
-      tabsEl.innerHTML = '';
-      bodyEl.innerHTML = `<p class="un-note">Impossible de lire l'analyse fondamentale : ${esc(e && e.message || e)}.</p>`;
+      const msg = `<p class="un-note">Impossible de lire l'analyse fondamentale : ${esc(e && e.message || e)}.</p>`;
+      if (tabsEl) tabsEl.innerHTML = '';
+      if (bodyEl) bodyEl.innerHTML = msg;
+      embeds.forEach((x) => { if (x.el.isConnected) x.el.innerHTML = msg; });
     } finally { loading = false; }
   }
 
@@ -254,5 +290,5 @@
     bodyEl.innerHTML = '<p class="un-dim">Chargement…</p>';
   }
 
-  window.Understand = { refresh() { build(); load(); }, getBiases };
+  window.Understand = { refresh() { build(); load(); }, getBiases, mount, reload: load, weekNote() { return state ? { name: state.weekName, notes: state.notes } : null; } };
 })();
