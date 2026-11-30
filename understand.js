@@ -54,22 +54,32 @@
     const now = parisParts(new Date());
     const group = kids(null).find((n) => norm(n.name) === 'analyse fondamentale');
     if (!group) throw new Error('groupe « Analyse fondamentale » introuvable');
-    const year = kids(group.id).find((n) => norm(n.name) === String(now.year));
-    if (!year) throw new Error('année ' + now.year + ' introuvable dans Analyse fondamentale');
-    const mName = MONTHS[now.month - 1];
-    const month = kids(year.id).find((n) => norm(n.name) === norm(mName));
-    if (!month) throw new Error('mois « ' + mName + ' » introuvable');
-    let best = null;
-    kids(month.id).forEach((w) => {
-      const m = /^\s*(\d{1,2})\s*[-–—]\s*(\d{1,2})\s*$/.exec(w.name || '');
-      if (!m) return;
-      const start = Number(m[1]);
-      if (start <= now.day && (!best || start > best.start)) best = { node: w, start };
+    // Une semaine « 30-6 » rangée sous Décembre commence en fait le 30 novembre :
+    // on parcourt tous les mois (année courante + suivante + précédente) et on
+    // retient la semaine dont le 1er jour réel est le plus récent sans dépasser aujourd'hui.
+    const todayN = now.year * 10000 + now.month * 100 + now.day;
+    let best = null; let bestMonth = null; let bestYear = null;
+    [now.year - 1, now.year, now.year + 1].forEach((y) => {
+      const yn = kids(group.id).find((n) => norm(n.name) === String(y));
+      if (!yn) return;
+      kids(yn.id).forEach((mn) => {
+        const mi = MONTHS.findIndex((x) => norm(x) === norm(mn.name));
+        if (mi < 0) return;
+        kids(mn.id).forEach((w) => {
+          const m = /^\s*(\d{1,2})\s*[-–—]\s*(\d{1,2})\s*$/.exec(w.name || '');
+          if (!m) return;
+          const sd = Number(m[1]); const ed = Number(m[2]);
+          let sy = y; let sm = mi + 1;
+          if (ed < sd) { sm -= 1; if (sm < 1) { sm = 12; sy -= 1; } } // semaine à cheval sur le mois précédent
+          const startN = sy * 10000 + sm * 100 + sd;
+          if (startN <= todayN && (!best || startN > best.startN)) { best = { node: w, startN }; bestMonth = MONTHS[mi]; bestYear = y; }
+        });
+      });
     });
-    if (!best) throw new Error('semaine en cours introuvable dans « ' + mName + ' »');
+    if (!best) throw new Error('semaine en cours introuvable dans « Analyse fondamentale »');
     const nodes = {}; const notes = {};
     kids(best.node.id).forEach((n) => { const code = String(n.name || '').trim().toUpperCase(); if (CCYS.includes(code)) { nodes[code] = n.id; notes[code] = String(n.content || '').trim(); } });
-    return { weekName: best.node.name, month: mName, year: now.year, nodes, notes, weekNote: String(best.node.content || '').trim() };
+    return { weekName: best.node.name, month: bestMonth, year: bestYear, nodes, notes, weekNote: String(best.node.content || '').trim() };
   }
 
   async function loadStrength() {
