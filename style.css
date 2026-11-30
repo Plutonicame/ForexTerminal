@@ -5401,7 +5401,7 @@ button.sq-btn.is-on, button.sq-btn.is-on:hover { background: var(--sqb-on-bg); b
 .dv-card .cw-title { display: none; }
 .dv-c-mw .dv-card-body { min-height: 300px; }
 .dv-mw { position: absolute; inset: 0; }
-.dv-c-strength .dv-card-body { min-height: 440px; }
+.dv-c-strength .dv-card-body { min-height: 590px; }
 .dv-c-strength .fxs-wrap { position: absolute; inset: 0; display: flex; flex-direction: column; }
 .dv-c-strength .fxs-chart { flex: 1; min-height: 0; }
 .dv-c-un .un-wrap, .dv-c-un.un-embed { padding: 0; }
@@ -5430,3 +5430,13 @@ button.sq-btn.is-on, button.sq-btn.is-on:hover { background: var(--sqb-on-bg); b
 .intra-hist-bot--inst { background: var(--cot-inst-short); }
 .intra-dot--inst-long { background: var(--cot-inst-long); }
 .intra-dot--inst-short { background: var(--cot-inst-short); }
+
+.cot-pie-wrap--click { cursor: pointer; }
+.cot-pie-wrap--click:focus-visible { outline: 2px solid var(--intra-hist-title); outline-offset: 3px; border-radius: 50%; }
+/* Choix de la durée d'une bougie (COT Retail) : en haut à droite de la carte d'historique */
+.intra-hist-head { display: flex; align-items: center; gap: 10px; }
+.intra-hist-head .intra-hist-title { flex: 1; min-width: 0; }
+.intra-hist-tf { display: inline-flex; border: 1px solid var(--intra-hist-border, #2a2a2a); border-radius: 6px; overflow: hidden; flex: 0 0 auto; }
+.intra-hist-tf button { padding: 3px 10px; font: 600 11px var(--mono); letter-spacing: .4px; color: inherit; background: transparent; border: 0; cursor: pointer; opacity: .65; }
+.intra-hist-tf button.is-active { opacity: 1; background: rgba(255,255,255,.12); }
+.intra-hist-tf button:hover { opacity: 1; }

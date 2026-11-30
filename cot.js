@@ -174,7 +174,7 @@
           <span class="cot-card-sub">Gestionnaires d'actifs + fonds à effet de levier · hebdomadaire · ${esc(c.contract_name)}</span>
         </div>
         <div class="cot-body">
-          <div class="cot-pie-wrap">${pieSvg(cur.long, cur.short, 'inst', labels)}</div>
+          <div class="cot-pie-wrap cot-pie-wrap--click" data-ccy="${esc(c.currency)}" role="button" tabindex="0" title="Voir l'historique (52 semaines)">${pieSvg(cur.long, cur.short, 'inst', labels)}</div>
           <div class="cot-details">
             ${totalsDetails(cur, prev, snap.open_interest, 'inst')}
             <p class="cot-bias">${esc(biasText(cur))}</p>
@@ -286,6 +286,13 @@
       document.dispatchEvent(new Event('fx-cot-loaded'));
     }
   }
+
+  // Clic sur le camembert des institutionnels : historique hebdomadaire
+  const openInst = (w) => { if (w && window.Retail && window.Retail.openInstHist) window.Retail.openInstHist(w.dataset.ccy); };
+  document.addEventListener('click', (e) => openInst(e.target.closest('.cot-pie-wrap--click')));
+  document.addEventListener('keydown', (e) => {
+    if ((e.key === 'Enter' || e.key === ' ') && e.target.classList && e.target.classList.contains('cot-pie-wrap--click')) { e.preventDefault(); openInst(e.target); }
+  });
 
   document.addEventListener('DOMContentLoaded', () => {
     renderAll();

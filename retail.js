@@ -276,44 +276,87 @@
 
   function closeHist() { const o = document.querySelector('.intra-hist-ov'); if (o) o.remove(); }
 
+  /* Durée d'une bougie du COT Retail : « Jour » (30 jours) ou « Semaine » (52 semaines) — choix mémorisé, commun aux pop-ups et à la page Devise */
+  const LS_TF = 'fxt-retail-hist-tf';
+  const getTf = () => { try { return localStorage.getItem(LS_TF) === 'W' ? 'W' : 'D'; } catch (e) { return 'D'; } };
+  const setTf = (v) => { try { localStorage.setItem(LS_TF, v); } catch (e) { /* ignoré */ } };
+  const tfTitle = (tf) => (tf === 'W' ? '52 dernières semaines' : '30 derniers jours');
+  const tfButtons = (tf) => `<span class="intra-hist-tf" role="group" aria-label="Durée d'une bougie"><button type="button" data-tf="D" class="${tf === 'D' ? 'is-active' : ''}" aria-pressed="${tf === 'D'}" title="Une bougie = un jour (30 jours)">Jour</button><button type="button" data-tf="W" class="${tf === 'W' ? 'is-active' : ''}" aria-pressed="${tf === 'W'}" title="Une bougie = une semaine (52 semaines)">Semaine</button></span>`;
+
   async function openHist(ccy, kind) {
     closeHist();
     const contra = kind === 'contra';
+    const name = contra ? 'COT Retail inversé' : 'COT Retail';
     const ov = document.createElement('div');
     ov.className = 'intra-hist-ov';
-    ov.innerHTML = `<div class="intra-hist-card" role="dialog" aria-label="Historique 30 jours">
-      <div class="intra-hist-head"><span class="intra-hist-title">${esc(ccy)} · ${contra ? 'COT Retail inversé' : 'COT Retail'} · 30 derniers jours</span><button type="button" class="intra-hist-close" aria-label="Fermer">✕</button></div>
+    ov.innerHTML = `<div class="intra-hist-card" role="dialog" aria-label="Historique ${name}">
+      <div class="intra-hist-head"><span class="intra-hist-title">${esc(ccy)} · ${name} · <span data-hist-span>${tfTitle(getTf())}</span></span>${tfButtons(getTf())}<button type="button" class="intra-hist-close" aria-label="Fermer">✕</button></div>
       <div class="intra-hist-legend"><span><i class="intra-dot intra-dot--${contra ? 'contra-long' : 'retail-long'}"></i>${contra ? 'Lecture haussière (en haut)' : 'Acheteurs (en haut)'}</span><span><i class="intra-dot intra-dot--${contra ? 'contra-short' : 'retail-short'}"></i>${contra ? 'Lecture baissière (en bas)' : 'Vendeurs (en bas)'}</span></div>
       <div class="intra-hist-chart"><p class="intra-hist-msg">Chargement…</p></div>
       <p class="intra-hist-foot"></p></div>`;
     document.body.appendChild(ov);
-    ov.addEventListener('click', (e) => { if (e.target === ov || e.target.closest('.intra-hist-close')) closeHist(); });
-    histInto(ov.querySelector('.intra-hist-chart'), ov.querySelector('.intra-hist-foot'), ccy, contra);
+    const draw = () => {
+      ov.querySelector('[data-hist-span]').textContent = tfTitle(getTf());
+      ov.querySelectorAll('[data-tf]').forEach((b) => { const on = b.dataset.tf === getTf(); b.classList.toggle('is-active', on); b.setAttribute('aria-pressed', String(on)); });
+      histInto(ov.querySelector('.intra-hist-chart'), ov.querySelector('.intra-hist-foot'), ccy, contra);
+    };
+    ov.addEventListener('click', (e) => {
+      if (e.target === ov || e.target.closest('.intra-hist-close')) { closeHist(); return; }
+      const t = e.target.closest('[data-tf]'); if (t) { setTf(t.dataset.tf); draw(); }
+    });
+    draw();
   }
 
-  // Dessine l'historique 30 jours dans chart/foot (pop-up ou page d'une devise)
+  // Pop-up du COT institutionnel (clic sur son camembert dans la fenêtre COT)
+  function openInstHist(ccy) {
+    closeHist();
+    const ov = document.createElement('div');
+    ov.className = 'intra-hist-ov';
+    ov.innerHTML = `<div class="intra-hist-card" role="dialog" aria-label="Historique COT Institutionnels">
+      <div class="intra-hist-head"><span class="intra-hist-title">${esc(ccy)} · COT Institutionnels · 52 dernières semaines</span><button type="button" class="intra-hist-close" aria-label="Fermer">✕</button></div>
+      <div class="intra-hist-legend"><span><i class="intra-dot intra-dot--inst-long"></i>Long (en haut)</span><span><i class="intra-dot intra-dot--inst-short"></i>Short (en bas)</span></div>
+      <div class="intra-hist-chart"></div><p class="intra-hist-foot"></p></div>`;
+    document.body.appendChild(ov);
+    ov.addEventListener('click', (e) => { if (e.target === ov || e.target.closest('.intra-hist-close')) closeHist(); });
+    instInto(ov.querySelector('.intra-hist-chart'), ov.querySelector('.intra-hist-foot'), ccy);
+  }
+
+  const mondayOf = (iso) => { const d = new Date(iso + 'T12:00:00Z'); const k = (d.getUTCDay() + 6) % 7; d.setUTCDate(d.getUTCDate() - k); return d.toISOString().slice(0, 10); };
+
+  // Dessine l'historique (jour : 30 jours · semaine : 52 semaines, dernière lecture de chaque semaine) dans chart/foot
   async function histInto(chart, foot, ccy, contra) {
+    const tf = getTf();
     const client = window.Auth && window.Auth.getClient ? window.Auth.getClient() : null;
     try {
       if (!client) throw new Error('non connecté');
-      const { data, error } = await client.from('retail_history').select('day,long_pct,short_pct').eq('currency', ccy).order('day', { ascending: false }).limit(30);
+      const { data, error } = await client.from('retail_history').select('day,long_pct,short_pct').eq('currency', ccy).order('day', { ascending: false }).limit(tf === 'W' ? 380 : 30);
       if (error) throw error;
       const by = {};
       (data || []).forEach((x) => { by[x.day] = x; });
-      const days = [];
-      for (let i = 29; i >= 0; i--) days.push(parisDay(Date.now() - i * 86400000));
+      const slots = []; // { key, label, row }
+      if (tf === 'W') {
+        const lastOf = {};
+        Object.keys(by).sort().forEach((d) => { lastOf[mondayOf(d)] = by[d]; }); // la plus récente de chaque semaine l'emporte
+        let mon = mondayOf(parisDay(Date.now()));
+        const list = [];
+        for (let i = 0; i < 52; i++) { list.unshift(mon); const d = new Date(mon + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() - 7); mon = d.toISOString().slice(0, 10); }
+        list.forEach((m) => slots.push({ key: m, label: 'sem. du ' + shortDay(m), row: lastOf[m] }));
+      } else {
+        for (let i = 29; i >= 0; i--) { const d = parisDay(Date.now() - i * 86400000); slots.push({ key: d, label: shortDay(d), row: by[d] }); }
+      }
       let have = 0;
-      const cols = days.map((d) => {
-        const x = by[d];
-        if (!x) return `<div class="intra-hist-col intra-hist-col--none" title="${shortDay(d)} : pas de donnée"></div>`;
+      const cols = slots.map((sl) => {
+        const x = sl.row;
+        if (!x) return `<div class="intra-hist-col intra-hist-col--none" title="${sl.label} : pas de donnée"></div>`;
         have += 1;
         const L = Number(x.long_pct), S = Number(x.short_pct), t = (L + S) || 1;
         const top = (contra ? S : L) / t * 100, bot = 100 - top;
         const lt = contra ? 'Lecture haussière' : 'Acheteurs', st = contra ? 'Lecture baissière' : 'Vendeurs';
-        return `<div class="intra-hist-col" title="${shortDay(d)} : ${lt} ${top.toFixed(1).replace('.', ',')} % · ${st} ${bot.toFixed(1).replace('.', ',')} %"><div class="intra-hist-top intra-hist-top--${contra ? 'contra' : 'retail'}" style="height:${top.toFixed(2)}%"></div><div class="intra-hist-bot intra-hist-bot--${contra ? 'contra' : 'retail'}" style="height:${bot.toFixed(2)}%"></div></div>`;
+        return `<div class="intra-hist-col" title="${sl.label} : ${lt} ${top.toFixed(1).replace('.', ',')} % · ${st} ${bot.toFixed(1).replace('.', ',')} %"><div class="intra-hist-top intra-hist-top--${contra ? 'contra' : 'retail'}" style="height:${top.toFixed(2)}%"></div><div class="intra-hist-bot intra-hist-bot--${contra ? 'contra' : 'retail'}" style="height:${bot.toFixed(2)}%"></div></div>`;
       }).join('');
       chart.innerHTML = `<div class="intra-hist-axis"><span>100 %</span><span>50 %</span><span>0 %</span></div><div class="intra-hist-cols">${cols}<i class="intra-hist-mid"></i></div>`;
-      foot.textContent = `${shortDay(days[0])} → ${shortDay(days[29])}` + (have < 30 ? ` · ${have} jour${have > 1 ? 's' : ''} enregistré${have > 1 ? 's' : ''} (l'historique se constitue jour après jour, une valeur par jour : la dernière lecture du jour)` : '');
+      const unit = tf === 'W' ? 'semaine' : 'jour';
+      foot.textContent = `${slots[0].label} → ${slots[slots.length - 1].label}` + (have < slots.length ? ` · ${have} ${unit}${have > 1 ? 's' : ''} enregistré${have > 1 ? 's' : ''} (l'historique se constitue jour après jour, une valeur par jour : la dernière lecture du jour)` : '');
     } catch (e) {
       chart.innerHTML = `<p class="intra-hist-msg">Historique indisponible (${esc(e && e.message || e)}).</p>`;
     }
@@ -337,13 +380,18 @@
   function mountHist(host, ccy) {
     if (!host) return null;
     const card = (title, legend, key) => `<div class="intra-hist-card intra-hist-card--inline" data-hist="${key}">
-      <div class="intra-hist-head"><span class="intra-hist-title">${esc(ccy)} · ${title}</span></div>
+      <div class="intra-hist-head"><span class="intra-hist-title">${esc(ccy)} · ${title}</span>${key === 'retail' ? tfButtons(getTf()) : ''}</div>
       <div class="intra-hist-legend">${legend}</div>
       <div class="intra-hist-chart"><p class="intra-hist-msg">Chargement…</p></div><p class="intra-hist-foot"></p></div>`;
-    host.innerHTML = card('COT Retail · 30 derniers jours', '<span><i class="intra-dot intra-dot--retail-long"></i>Acheteurs (en haut)</span><span><i class="intra-dot intra-dot--retail-short"></i>Vendeurs (en bas)</span>', 'retail')
+    host.innerHTML = card('COT Retail · <span data-hist-span>' + tfTitle(getTf()) + '</span>', '<span><i class="intra-dot intra-dot--retail-long"></i>Acheteurs (en haut)</span><span><i class="intra-dot intra-dot--retail-short"></i>Vendeurs (en bas)</span>', 'retail')
       + card('COT Institutionnels · 52 dernières semaines', '<span><i class="intra-dot intra-dot--inst-long"></i>Long (en haut)</span><span><i class="intra-dot intra-dot--inst-short"></i>Short (en bas)</span>', 'inst');
     const q = (k) => { const el = host.querySelector(`[data-hist="${k}"]`); return [el.querySelector('.intra-hist-chart'), el.querySelector('.intra-hist-foot')]; };
-    const draw = () => { histInto(...q('retail'), ccy, false); instInto(...q('inst'), ccy); };
+    const draw = () => {
+      host.querySelectorAll('[data-hist-span]').forEach((e) => { e.textContent = tfTitle(getTf()); });
+      host.querySelectorAll('[data-tf]').forEach((b) => { const on = b.dataset.tf === getTf(); b.classList.toggle('is-active', on); b.setAttribute('aria-pressed', String(on)); });
+      histInto(...q('retail'), ccy, false); instInto(...q('inst'), ccy);
+    };
+    host.addEventListener('click', (e) => { const t = e.target.closest('[data-tf]'); if (t) { setTf(t.dataset.tf); draw(); } });
     draw();
     const onCot = () => { if (host.isConnected) draw(); else document.removeEventListener('fx-cot-loaded', onCot); };
     document.addEventListener('fx-cot-loaded', onCot);
@@ -367,5 +415,5 @@
     setInterval(refreshAges, 30 * 1000);
   });
 
-  window.Retail = { reload: load, mountHist };
+  window.Retail = { reload: load, mountHist, openInstHist };
 })();
