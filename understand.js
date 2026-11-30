@@ -109,13 +109,23 @@
   }
 
   // 'ok' | 'bad' | 'none'
+  // Comparaison au NUMÉRO du compteur (0 = très haussier, 50 = neutre, 100 = très baissier),
+  // pas à la couleur : 40 = biais haussier léger, 20 = haussier franc, etc.
+  // e ∈ [-1 ; 1] (positif = haussier). Le mouvement toléré se resserre quand la conviction monte :
+  //  - biais haussier (e > 0) : la devise ne doit pas reculer plus que  L = e·HALF − STRONG·(1−e)
+  //  - biais baissier (e < 0) : symétrique (elle ne doit pas monter plus que −L)
+  //  - 50 pile : neutre, la devise ne doit pas bouger plus que ± STRONG
+  // Aller plus loin que prévu dans le sens du biais n'est jamais une violation.
+  const HALF = 0.1;
   function verdictOf(bias, s) {
     if (bias == null || s == null) return 'none';
-    if (bias < 40) return s >= -DEAD ? 'ok' : 'bad';
-    if (bias > 60) return s <= DEAD ? 'ok' : 'bad';
-    return Math.abs(s) >= STRONG ? 'bad' : 'ok';
+    const e = Math.max(-1, Math.min(1, (50 - bias) / 50));
+    if (e === 0) return Math.abs(s) >= STRONG ? 'bad' : 'ok';
+    const a = Math.abs(e);
+    const floor = a * HALF - STRONG * (1 - a); // mouvement minimal admis dans le sens du biais
+    return s * Math.sign(e) >= floor ? 'ok' : 'bad';
   }
-  const biasWord = (b) => (b < 40 ? 'haussier' : b > 60 ? 'baissier' : 'neutre');
+  const biasWord = (b) => (b < 50 ? 'haussier' : b > 50 ? 'baissier' : 'neutre');
   const pct = (v) => (v > 0 ? '+' : '') + v.toFixed(2) + ' %';
 
   function curveSvg(series, ccy) {
@@ -170,7 +180,7 @@
     } else if (v === 'ok') {
       html += '<div class="un-banner un-banner--ok">Biais respecté : le marché va dans ton sens.</div><div class="un-ai" data-un-ai></div>';
     } else {
-      const why = b < 40 ? 'ton biais est haussier mais la devise recule' : b > 60 ? 'ton biais est baissier mais la devise monte' : 'ton biais est neutre mais la devise bouge fortement';
+      const why = b < 50 ? `ton biais est haussier (${Math.round(b)}) mais la devise recule trop` : b > 50 ? `ton biais est baissier (${Math.round(b)}) mais la devise monte trop` : 'ton biais est neutre (50) mais la devise bouge fortement';
       html += `<div class="un-banner un-banner--bad">Biais non respecté : ${why}.</div><div class="un-ai" data-un-ai></div>`;
     }
     if (!embedded) html += `<div class="un-card">${curveSvg(state.series, ccy)}</div>`;
