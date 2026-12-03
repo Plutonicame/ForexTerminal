@@ -22,7 +22,7 @@
   const FEED_HOURS = 72; // période par défaut, sans dates choisies (le week-end, 24 h ne montrait presque rien)
   const LS_RANGE = 'fxt-nf-range';
 
-  const SRC_LABEL = { fj: 'FinancialJuice', investinglive: 'Investing Live', investing: 'Investing.com', bloomberg: 'Bloomberg', reuters: 'Reuters', nyt: 'New York Times' };
+  const SRC_LABEL = { fj: 'FinancialJuice', investinglive: 'Investing Live', investing: 'Investing.com', bloomberg: 'Bloomberg', reuters: 'Reuters', nyt: 'New York Times', yahoo: 'Yahoo Finance', cnbc: 'CNBC', wsj: 'Wall Street Journal', ft: 'Financial Times' };
   // Colonnes du News Feed. red : on n'affiche que les lignes retenues par le tri (red = true).
   const SOURCES = [
     { key: 'investinglive', title: 'investingLive', sub: 'News & articles · traduits en français', red: false },
@@ -31,6 +31,10 @@
     { key: 'bloomberg', title: 'Bloomberg', sub: 'Marchés & macro, hors actions · traduit', red: true },
     { key: 'reuters', title: 'Reuters', sub: 'Marchés & macro, hors actions · traduit', red: true },
     { key: 'nyt', title: 'New York Times', sub: 'Marchés & macro, hors actions · traduit', red: true },
+    { key: 'yahoo', title: 'Yahoo Finance', sub: 'Marchés & macro, hors actions · traduit', red: true },
+    { key: 'cnbc', title: 'CNBC', sub: 'Marchés & macro, hors actions · traduit', red: true },
+    { key: 'wsj', title: 'Wall Street Journal', sub: 'Marchés & macro, hors actions · traduit', red: true },
+    { key: 'ft', title: 'Financial Times', sub: 'Marchés & macro, hors actions · traduit', red: true },
   ];
 
   const busy = {};
@@ -272,7 +276,7 @@
     }
   }
   // « Voir la news » (NYT, Bloomberg, Reuters, Investing.com, investingLive) : image, titre et texte en français (Google Traduction)
-  const ART_SOURCES = new Set(['nyt', 'bloomberg', 'reuters', 'investing', 'investinglive']);
+  const ART_SOURCES = new Set(['nyt', 'bloomberg', 'reuters', 'investing', 'investinglive', 'yahoo', 'cnbc', 'wsj', 'ft']);
   async function openArticle(d) {
     closePop();
     if (d.btn) d.btn.classList.add('is-active'); // bouton « sélectionné » tant que la news est ouverte
@@ -728,9 +732,13 @@
     { key: 'bloomberg', label: 'Bloomberg' },
     { key: 'reuters', label: 'Reuters' },
     { key: 'nyt', label: 'New York Times' },
+    { key: 'yahoo', label: 'Yahoo Finance' },
+    { key: 'cnbc', label: 'CNBC' },
+    { key: 'wsj', label: 'Wall Street Journal' },
+    { key: 'ft', label: 'Financial Times' },
     { key: 'bank', label: 'Banques · FX Daily' },
   ];
-  const PRESS = { investing: 'Investing.com', bloomberg: 'Bloomberg', reuters: 'Reuters', nyt: 'New York Times' };
+  const PRESS = { investing: 'Investing.com', bloomberg: 'Bloomberg', reuters: 'Reuters', nyt: 'New York Times', yahoo: 'Yahoo Finance', cnbc: 'CNBC', wsj: 'Wall Street Journal', ft: 'Financial Times' };
   const LS_SEEN = 'fxt-nx-seen';
   const openSections = new Set();
   let showAll = false;
@@ -881,17 +889,17 @@
       const endIso = new Date(f.endMs).toISOString();
       const wantUsd = !f.currencies || !f.currencies.size || f.currencies.has('USD');
       const news = (source) => c.from('news_items').select('id,feed,title,title_fr,url,published_at').eq('source', source).eq('top', true).gte('published_at', startIso).lt('published_at', endIso).order('published_at', { ascending: false }).limit(150);
-      const [fj, il, inv, bbg, reu, nyt, ing, trump] = await Promise.all([
-        news('fj'), news('investinglive'), news('investing'), news('bloomberg'), news('reuters'), news('nyt'),
+      const [fj, il, inv, bbg, reu, nyt, yah, cnb, wsj, ftt, ing, trump] = await Promise.all([
+        news('fj'), news('investinglive'), news('investing'), news('bloomberg'), news('reuters'), news('nyt'), news('yahoo'), news('cnbc'), news('wsj'), news('ft'),
         c.from('bank_research').select('id,bank,title,title_fr,url,published_at,summary,analyzed_at').gte('published_at', startIso).lt('published_at', endIso).order('published_at', { ascending: false }).limit(10),
         wantUsd
           ? c.from('trump_posts').select('id,posted_at,text_en,text_fr,title_fr,stars,url').gte('posted_at', startIso).lt('posted_at', endIso).gte('stars', 2).order('posted_at', { ascending: false }).limit(60)
           : Promise.resolve({ data: [], error: null }),
       ]);
-      const lists = { fj: [], il: [], investing: [], bloomberg: [], reuters: [], nyt: [], bank: [], trump: [] };
+      const lists = { fj: [], il: [], investing: [], bloomberg: [], reuters: [], nyt: [], yahoo: [], cnbc: [], wsj: [], ft: [], bank: [], trump: [] };
       (fj.data || []).forEach((r) => lists.fj.push({ kind: 'fj', tag: '', at: r.published_at, title: r.title_fr || r.title, needTr: !r.title_fr, url: r.url, linkLabel: 'Source' }));
       (il.data || []).forEach((r) => lists.il.push({ kind: 'il', tag: r.feed || '', at: r.published_at, title: r.title_fr || r.title, needTr: !r.title_fr, url: r.url, linkLabel: 'Voir le site', nid: r.id, src: 'investingLive', feed: r.feed }));
-      [['investing', inv], ['bloomberg', bbg], ['reuters', reu], ['nyt', nyt]].forEach(([k, res]) => {
+      [['investing', inv], ['bloomberg', bbg], ['reuters', reu], ['nyt', nyt], ['yahoo', yah], ['cnbc', cnb], ['wsj', wsj], ['ft', ftt]].forEach(([k, res]) => {
         (res.data || []).forEach((r) => lists[k].push({ kind: 'press', tag: r.feed || PRESS[k], at: r.published_at, title: r.title_fr || r.title, needTr: !r.title_fr, url: r.url, linkLabel: 'Voir le site', nid: r.id, src: PRESS[k], feed: r.feed }));
       });
       (ing.data || []).forEach((r) => lists.bank.push({
