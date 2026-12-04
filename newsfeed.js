@@ -89,6 +89,16 @@
   // (même jour deux fois = ce seul jour). Le bouton « Aujourd'hui » du calendrier revient à aujourd'hui, qui est aussi
   // l'affichage par défaut à chaque ouverture de l'appli (la période choisie n'est pas conservée).
   let feedRange = null; // { from: 'AAAA-MM-JJ', to: 'AAAA-MM-JJ' } ou null = aujourd'hui
+  // Tri : majeures (toute nouvelle info qui peut changer la direction des marchés), mineures (déjà connu / redit / petit),
+  // interprétation (info connue, commentée ou analysée). Choix mémorisé dans ce navigateur.
+  const KINDS = [
+    { key: 'major', label: 'News majeures' },
+    { key: 'minor', label: 'News mineures' },
+    { key: 'interp', label: 'Interprétation' },
+  ];
+  const LS_KIND = 'fxt-nf-kind';
+  let feedKind = 'major';
+  try { const v = localStorage.getItem(LS_KIND); if (KINDS.some((k) => k.key === v)) feedKind = v; } catch (e) { /* ignore */ }
   let feedCal = null;
   try { localStorage.removeItem(LS_RANGE); } catch (e) { /* ignore */ } // ancienne version : période mémorisée
 
@@ -110,11 +120,7 @@
     return { since: d0.toISOString(), until: new Date(Date.now() + 3600e3).toISOString(), label: "Aujourd'hui" };
   }
 
-  function syncRangeUi() {
-    const sec = document.getElementById(FEED_WINDOW);
-    const lab = sec && sec.querySelector('[data-nf-range-label]');
-    if (lab) lab.textContent = rangeBounds().label;
-  }
+  function syncRangeUi() { /* plus de choix de période */ }
 
   function setRange(r) {
     feedRange = r;
@@ -209,6 +215,15 @@
   });
 
   /* ---------------- News Feed ---------------- */
+  document.addEventListener('click', (ev) => {
+    const b = ev.target.closest && ev.target.closest('[data-nf-kind]');
+    if (!b || b.dataset.nfKind === feedKind) return;
+    feedKind = b.dataset.nfKind;
+    try { localStorage.setItem(LS_KIND, feedKind); } catch (e) { /* ignore */ }
+    document.querySelectorAll('[data-nf-kind]').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.nfKind === feedKind)));
+    signatures.feed = null;
+    loadFeed();
+  });
   function ensureFeedLayout() {
     const sec = document.getElementById(FEED_WINDOW);
     if (!sec) return null;
@@ -217,10 +232,7 @@
         <div class="calendar-toolbar nf-toolbar">
           <span class="calendar-toolbar-title">News Feed</span>
           <div class="calendar-toolbar-tools">
-            <span class="nf-range-label" data-nf-range-label></span>
-            <button type="button" class="nf-cal-btn" data-nf-cal-btn aria-label="Choisir la période des news">
-              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="18" height="16" rx="2"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4"/></svg>
-            </button>
+            <div class="nf-kinds" role="group" aria-label="Trier les news">${KINDS.map((k) => `<button type="button" class="nf-kind-btn" data-nf-kind="${k.key}" aria-pressed="${k.key === feedKind}">${k.label}</button>`).join('')}</div>
           </div>
         </div>
         <div class="nf-grid">${SOURCES.map((x) => `
@@ -229,14 +241,6 @@
             <div class="nf-list" data-nf="${x.key}"><p class="nf-empty">Chargement…</p></div>
           </section>`).join('')}
         </div>`;
-      const btn = sec.querySelector('[data-nf-cal-btn]');
-      if (window.PeriodCalendar && btn) {
-        feedCal = window.PeriodCalendar.create({
-          button: btn, size: 34, value: feedRange, onChange: (r) => setRange(r),
-          labels: { clear: "Aujourd'hui", clearTitle: "Revenir à aujourd'hui", btnIdle: 'Aujourd\'hui — clique pour choisir une autre période', hintFirst: 'Choisis le jour de début (deux clics sur le même jour = ce jour seul)' },
-        });
-      }
-      syncRangeUi();
     }
     return sec;
   }
@@ -399,12 +403,13 @@
       const res = await Promise.all(SOURCES.map((x) => {
         let q = c.from('news_items').select('id,source,feed,title,title_fr,url,published_at,top').eq('source', x.key).gte('published_at', since).lt('published_at', until);
         if (x.red) q = q.eq('red', true);
+        q = feedKind === 'minor' ? q.or('kind.eq.minor,kind.is.null') : q.eq('kind', feedKind);
         return q.order('published_at', { ascending: false }).limit(500);
       }));
       const bad = res.find((r) => r.error);
       if (bad) throw bad.error;
       SOURCES.forEach((x, i) => { feedRows[x.key] = res[i].data || []; });
-      const sig = res.map((r) => (r.data || []).map((d) => d.id + (d.title_fr ? 1 : 0)).join('|')).join('#') + '@' + since;
+      const sig = res.map((r) => (r.data || []).map((d) => d.id + (d.title_fr ? 1 : 0)).join('|')).join('#') + '@' + since + '#' + feedKind;
       if (!changed('feed', sig)) return;
       SOURCES.forEach((x, i) => {
         const box = sec.querySelector(`[data-nf="${x.key}"]`);
