@@ -97,8 +97,16 @@
     { key: 'interp', label: 'Interprétation' },
   ];
   const LS_KIND = 'fxt-nf-kind';
-  let feedKind = 'major';
-  try { const v = localStorage.getItem(LS_KIND); if (KINDS.some((k) => k.key === v)) feedKind = v; } catch (e) { /* ignore */ }
+  // Plusieurs tris possibles en même temps (un clic active, un clic de plus désactive). Aucun actif = pas de tri.
+  let feedKinds = new Set(['major']);
+  try {
+    const raw = localStorage.getItem(LS_KIND);
+    const list = raw && raw[0] === '[' ? JSON.parse(raw) : (raw ? [raw] : null);
+    if (Array.isArray(list)) feedKinds = new Set(list.filter((v) => KINDS.some((k) => k.key === v)));
+  } catch (e) { /* ignore */ }
+  // Devise affichée (comme la barre de la fenêtre Calendar) : ALL ou une des 8 devises.
+  const FEED_CCYS = ['USD', 'EUR', 'JPY', 'GBP', 'CHF', 'CAD', 'AUD', 'NZD'];
+  let feedCcy = 'ALL';
   let feedCal = null;
   try { localStorage.removeItem(LS_RANGE); } catch (e) { /* ignore */ } // ancienne version : période mémorisée
 
@@ -217,10 +225,24 @@
   /* ---------------- News Feed ---------------- */
   document.addEventListener('click', (ev) => {
     const b = ev.target.closest && ev.target.closest('[data-nf-kind]');
-    if (!b || b.dataset.nfKind === feedKind) return;
-    feedKind = b.dataset.nfKind;
-    try { localStorage.setItem(LS_KIND, feedKind); } catch (e) { /* ignore */ }
-    document.querySelectorAll('[data-nf-kind]').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.nfKind === feedKind)));
+    if (!b) return;
+    const k = b.dataset.nfKind;
+    if (feedKinds.has(k)) feedKinds.delete(k); else feedKinds.add(k);
+    try { localStorage.setItem(LS_KIND, JSON.stringify([...feedKinds])); } catch (e) { /* ignore */ }
+    document.querySelectorAll('[data-nf-kind]').forEach((x) => x.setAttribute('aria-pressed', String(feedKinds.has(x.dataset.nfKind))));
+    signatures.feed = null;
+    loadFeed();
+  });
+  document.addEventListener('click', (ev) => {
+    const b = ev.target.closest && ev.target.closest('#tab-newsfeed .currency-card[data-currency]');
+    if (!b || b.dataset.currency === feedCcy) return;
+    feedCcy = b.dataset.currency;
+    document.querySelectorAll('#tab-newsfeed .currency-card').forEach((x) => {
+      const on = x.dataset.currency === feedCcy;
+      x.classList.toggle('is-active', on);
+      x.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+    b.scrollIntoView({ behavior: 'smooth', inline: 'nearest', block: 'nearest' });
     signatures.feed = null;
     loadFeed();
   });
@@ -229,10 +251,11 @@
     if (!sec) return null;
     if (!sec.querySelector('.nf-grid')) {
       sec.innerHTML = `
+        <div class="currency-bar" role="tablist" aria-label="Devises">${['ALL'].concat(FEED_CCYS).map((c) => `<button type="button" class="currency-card${c === feedCcy ? ' is-active' : ''}" role="tab" data-currency="${c}" aria-selected="${c === feedCcy}">${c === 'ALL' ? 'All' : c}</button>`).join('')}</div>
         <div class="calendar-toolbar nf-toolbar">
           <span class="calendar-toolbar-title">News Feed</span>
           <div class="calendar-toolbar-tools">
-            <div class="nf-kinds" role="group" aria-label="Trier les news">${KINDS.map((k) => `<button type="button" class="nf-kind-btn" data-nf-kind="${k.key}" aria-pressed="${k.key === feedKind}">${k.label}</button>`).join('')}</div>
+            <div class="nf-kinds" role="group" aria-label="Trier les news">${KINDS.map((k) => `<button type="button" class="nf-kind-btn" data-nf-kind="${k.key}" aria-pressed="${feedKinds.has(k.key)}">${k.label}</button>`).join('')}</div>
           </div>
         </div>
         <div class="nf-grid">${SOURCES.map((x) => `
@@ -403,13 +426,18 @@
       const res = await Promise.all(SOURCES.map((x) => {
         let q = c.from('news_items').select('id,source,feed,title,title_fr,url,published_at,top').eq('source', x.key).gte('published_at', since).lt('published_at', until);
         if (x.red) q = q.eq('red', true);
-        q = feedKind === 'minor' ? q.or('kind.eq.minor,kind.is.null') : q.eq('kind', feedKind);
+        if (feedKinds.size && feedKinds.size < KINDS.length) {
+          const conds = [...feedKinds].map((k) => 'kind.eq.' + k);
+          if (feedKinds.has('minor')) conds.push('kind.is.null');
+          q = q.or(conds.join(','));
+        }
+        if (feedCcy !== 'ALL') q = q.contains('ccys', [feedCcy]);
         return q.order('published_at', { ascending: false }).limit(500);
       }));
       const bad = res.find((r) => r.error);
       if (bad) throw bad.error;
       SOURCES.forEach((x, i) => { feedRows[x.key] = res[i].data || []; });
-      const sig = res.map((r) => (r.data || []).map((d) => d.id + (d.title_fr ? 1 : 0)).join('|')).join('#') + '@' + since + '#' + feedKind;
+      const sig = res.map((r) => (r.data || []).map((d) => d.id + (d.title_fr ? 1 : 0)).join('|')).join('#') + '@' + since + '#' + [...feedKinds].sort().join('+') + '#' + feedCcy;
       if (!changed('feed', sig)) return;
       SOURCES.forEach((x, i) => {
         const box = sec.querySelector(`[data-nf="${x.key}"]`);
