@@ -160,7 +160,18 @@
     if (canSpeak()) window.speechSynthesis.cancel();
     syncListenUi();
   }
-  function startReading(key) {
+  // Surlignage de la news lue : retrouvé par identifiant, car la liste est redessinée quand de nouvelles news arrivent
+  let readingId = null; let readingKey = null;
+  function applyReading(scroll) {
+    document.querySelectorAll('.nf-row--reading').forEach((x) => x.classList.remove('nf-row--reading'));
+    if (readingId == null) return;
+    const box = document.querySelector(`[data-nf="${readingKey}"]`);
+    const el = box ? Array.from(box.querySelectorAll('.nf-row[data-rid]')).find((x) => x.dataset.rid === readingId) : null;
+    if (!el) return;
+    el.classList.add('nf-row--reading');
+    if (scroll) { try { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) { /* ignoré */ } }
+  }
+  async function startReading(key) {
     if (!canSpeak()) { alert('Ce navigateur ne sait pas lire à voix haute.'); return; }
     const src = SOURCES.find((s) => s.key === key);
     const rows = feedRows[key] || [];
@@ -169,10 +180,11 @@
     const token = ++reader.token; reader.key = key;
     syncListenUi();
     if (!squawk.voice) pickVoice();
-    const box = document.querySelector(`[data-nf="${key}"]`);
-    const rowEls = box ? Array.from(box.querySelectorAll('.nf-row')) : [];
+    // Titres sans traduction en base (investingLive...) : traduits en français avant la lecture
+    await trMany(rows.filter((r) => !r.title_fr).map((r) => r.title));
+    if (token !== reader.token) return;
     const items = [];
-    const say = (text, lang, el) => { if (text) items.push({ text, lang: lang || 'fr-FR', el: el || null }); };
+    const say = (text, lang, id) => { if (text) items.push({ text, lang: lang || 'fr-FR', id: id == null ? null : id }); };
     if (!rows.length) say(`Aucune news de ${src.title} pour le moment.`);
     // Du plus ancien au plus récent (l'affichage, lui, va du plus récent au plus ancien)
     let lastDay = '';
@@ -184,26 +196,18 @@
       else if (dk !== lastDay) say(`Le ${fmtDay(r.published_at)}.`);
       first = false;
       lastDay = dk;
-      const el = rowEls[i] || null;
-      const en = key === 'investinglive';
-      const title = en ? r.title : (r.title_fr || r.title);
-      if (en) { say(spokenTime(r.published_at) + '.', 'fr-FR', el); say(title, 'en-US', el); }
-      else say(`${spokenTime(r.published_at)}. ${title}`, 'fr-FR', el);
+      const fr = r.title_fr || trCache.get(r.title);
+      if (fr) say(`${spokenTime(r.published_at)}. ${fr}`, 'fr-FR', r.id);
+      else { say(spokenTime(r.published_at) + '.', 'fr-FR', r.id); say(r.title, 'en-US', r.id); } // traduction indisponible : original
     }
     let idx = 0;
-    let current = null;
-    const mark = (el) => {
-      if (current === el) return;
-      if (current) current.classList.remove('nf-row--reading');
-      current = el;
-      if (el) { el.classList.add('nf-row--reading'); try { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) { /* ignoré */ } }
-    };
+    const mark = (id) => { readingId = id; readingKey = id == null ? null : key; applyReading(id != null); };
     reader.clear = () => mark(null);
     const next = () => {
       if (token !== reader.token) { mark(null); return; }
       if (idx >= items.length) { mark(null); reader.key = null; syncListenUi(); return; }
       const it = items[idx++];
-      mark(it.el);
+      mark(it.id);
       try {
         const u = new SpeechSynthesisUtterance(it.text);
         u.lang = it.lang; u.rate = 1.05; u.volume = squawk.vol;
@@ -336,8 +340,16 @@
         w.hidden = false;
         w.querySelector('img').addEventListener('error', () => { w.hidden = true; });
       }
-      if (a.title_fr) popEl.querySelector('.nf-pop-title').textContent = a.title_fr;
-      const paras = Array.isArray(a.paragraphs) ? a.paragraphs.filter(Boolean) : [];
+      let paras = Array.isArray(a.paragraphs) ? a.paragraphs.filter(Boolean) : [];
+      let titleFr = a.title_fr;
+      if (a.translated === false) {
+        // le serveur n'a pas pu traduire : on traduit ici (Google Traduction depuis le navigateur)
+        const [t2, ...p2] = await Promise.all([trLong(a.title || ''), ...paras.map(trLong)]);
+        if (tok !== popToken) return;
+        if (t2) titleFr = t2;
+        if (p2.length && p2.every(Boolean)) { paras = p2; a.translated = true; }
+      }
+      if (titleFr) popEl.querySelector('.nf-pop-title').textContent = titleFr;
       body.innerHTML = paras.map((t) => `<p>${esc(t)}</p>`).join('')
         + (a.note ? `<p class="nf-pop-note">${esc(a.note)}</p>` : '')
         + (!paras.length && !a.note ? '<p class="nf-pop-wait">Aucun texte disponible pour cette news.</p>' : '')
@@ -396,6 +408,29 @@
     trSave();
   }
 
+  // Traduit une liste de textes (4 à la fois) et les garde en mémoire
+  async function trMany(texts) {
+    const list = [...new Set(texts.map((t) => String(t || '').trim()).filter(Boolean))].filter((t) => !trCache.has(t));
+    let i = 0;
+    await Promise.all(Array.from({ length: 4 }, async () => {
+      while (i < list.length) { const t = list[i++]; await trOne(t); }
+    }));
+    if (list.length) trSave();
+  }
+  // Texte long : découpé par phrases (Google Traduction limite la taille d'une requête)
+  async function trLong(text) {
+    const t = String(text || '').trim();
+    if (!t) return t;
+    const chunks = []; let cur = '';
+    t.split(/(?<=[.!?])\s+/).forEach((sn) => {
+      if ((cur + ' ' + sn).length > 1200 && cur) { chunks.push(cur); cur = sn; } else cur = cur ? cur + ' ' + sn : sn;
+    });
+    if (cur) chunks.push(cur);
+    const out = [];
+    for (const c of chunks) { const r = await trOne(c.slice(0, 1500)); if (!r) return null; out.push(r); }
+    return out.join(' ');
+  }
+
   function renderRows(rows, kind) {
     if (!rows.length) return '<p class="nf-empty">Rien pour le moment.</p>';
     let html = '';
@@ -412,7 +447,7 @@
         ? `<a class="nf-title"${r.title_fr ? '' : ' data-need-tr="1"'} href="${esc(url)}" target="_blank" rel="noopener noreferrer" data-nid="${esc(r.id)}"${ART_SOURCES.has(r.source) ? ' data-art="1"' : ''} data-src="${esc(SRC_LABEL[r.source] || r.source || '')}" data-feed="${esc(r.feed || '')}" data-at="${esc(r.published_at)}" data-orig="${esc(r.title_fr && r.title_fr !== r.title ? r.title : '')}" data-ttl="${esc(title)}">${esc(title)}</a>`
         : `<span class="nf-title"${r.title_fr ? '' : ' data-need-tr="1"'}>${esc(title)}</span>`;
       const see = url && ART_SOURCES.has(r.source) ? `<button type="button" class="nf-see" data-see="${esc(r.id)}" data-src="${esc(SRC_LABEL[r.source] || r.source || '')}" data-feed="${esc(r.feed || '')}" data-at="${esc(r.published_at)}" data-ttl="${esc(title)}" data-href="${esc(url)}">Voir la news</button>` : '';
-      html += `<div class="nf-row${r.top ? ' nf-row--top' : ''}"${r.top ? ' title="Dans l\'onglet Nouveau et lue par le Squawk"' : ''}><span class="nf-time">${esc(fmtTime(r.published_at))}</span><div class="nf-body">${tag}${body}${orig}${see}</div></div>`;
+      html += `<div class="nf-row${r.top ? ' nf-row--top' : ''}" data-rid="${esc(r.id)}"${r.top ? ' title="Dans l\'onglet Nouveau et lue par le Squawk"' : ''}><span class="nf-time">${esc(fmtTime(r.published_at))}</span><div class="nf-body">${tag}${body}${orig}${see}</div></div>`;
     });
     return html;
   }
@@ -443,6 +478,7 @@
         const box = sec.querySelector(`[data-nf="${x.key}"]`);
         if (box) box.innerHTML = renderRows(res[i].data || [], x.key);
       });
+      applyReading(false);
       trFill(sec);
     });
   }
