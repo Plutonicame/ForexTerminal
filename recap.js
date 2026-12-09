@@ -22,7 +22,7 @@
   const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* ignore */ } };
   let mode = MODES[lsGet(LS_MODE)] ? lsGet(LS_MODE) : 'session';
   let ccy = CCYS.includes(lsGet(LS_CCY)) ? lsGet(LS_CCY) : 'USD';
-  const periods = {}; // `${jours}|${devise}` -> { result, since, until, error, loading }
+  const periods = {}; // jours -> { results: {devise: analyse}, errors, until, error, loading }
   let sectionEl = null;
   let built = false;
   let busy = false;
@@ -88,35 +88,45 @@
     const until = (st && st.until) || Date.now();
     return 'Du ' + dShort(until - days * 86400000) + ' au ' + dShort(until);
   }
+  // periods[jours] = { loading, results: {USD: {...}}, errors: {GBP: '...'}, until, error }  (les 8 devises sont demandées d'un coup)
   function renderPeriod() {
     if (mode === 'session') return;
     const days = MODES[mode].days;
-    const st = periods[days + '|' + ccy];
+    const st = periods[days];
     meta.textContent = periodMeta(st, days) + ' · ' + ccy;
-    if (!st || st.loading) { body.innerHTML = `<p class="rcp-dim">Analyse de ${ccy} sur ${days === 7 ? 'la semaine' : 'le mois'} en cours (chiffres, discours, news, taux)…</p>`; return; }
-    if (st.error) { body.innerHTML = `<p class="rcp-err">${esc(st.error)}</p><button type="button" class="rcp-btn rcp-retry">Réessayer</button>`; return; }
-    const r = st.result || {};
-    const items = (r.items || []).map((it) => `<div class="un-item un-item--for"><button type="button" class="un-item-head" aria-expanded="false"><span class="un-chev">▸</span><span class="rcp-chip rcp-chip--${esc(it.kind)}">${esc(KIND_LABEL[it.kind] || it.kind)}</span><span>${esc(it.title)}</span></button><div class="un-item-body" hidden>${esc(it.analysis)}</div></div>`).join('');
-    body.innerHTML = `<p class="rcp-headline">${esc(r.headline)}</p>${items || '<p class="rcp-dim">Rien de marquant sur la période.</p>'}`;
+    if (!st || st.loading) { body.innerHTML = `<p class="rcp-dim">Analyse des 8 devises sur ${days === 7 ? 'la semaine' : 'le mois'} en cours (chiffres, discours, news, taux)… quelques dizaines de secondes.</p>`; return; }
+    const res = st.results && st.results[ccy];
+    if (!res) {
+      const msg = st.error || (st.errors && st.errors[ccy]) || 'analyse indisponible';
+      body.innerHTML = `<p class="rcp-err">${esc(msg)}</p><button type="button" class="rcp-btn rcp-retry">Réessayer</button>`;
+      return;
+    }
+    const items = (res.items || []).map((it) => `<div class="un-item un-item--for"><button type="button" class="un-item-head" aria-expanded="false"><span class="un-chev">▸</span><span class="rcp-chip rcp-chip--${esc(it.kind)}">${esc(KIND_LABEL[it.kind] || it.kind)}</span><span>${esc(it.title)}</span></button><div class="un-item-body" hidden>${esc(it.analysis)}</div></div>`).join('');
+    body.innerHTML = `<p class="rcp-headline">${esc(res.headline)}</p>${items || '<p class="rcp-dim">Rien de marquant sur la période.</p>'}`;
   }
   async function loadPeriod(force) {
     if (mode === 'session') return;
     const c = window.Auth && window.Auth.getClient && window.Auth.getClient();
     if (!c) return;
-    const days = MODES[mode].days; const cur = ccy; const k = days + '|' + cur;
-    let st = periods[k];
+    const days = MODES[mode].days;
+    const st = periods[days];
     if (st && st.loading) { renderPeriod(); return; }
-    if (st && st.result && !force) { renderPeriod(); return; }
-    st = periods[k] = { loading: true };
+    // déjà chargé : on ne redemande que si Actualiser, ou si la devise affichée a échoué
+    if (st && st.results && !force && st.results[ccy]) { renderPeriod(); return; }
+    const only = st && st.results && Object.keys(st.results).length && !force ? ccy : 'ALL'; // « Réessayer » sur une devise en échec : seulement celle-là
+    const prev = st && st.results && Object.keys(st.results).length ? st : null;
+    periods[days] = { loading: true, results: prev ? prev.results : {}, errors: {}, until: prev ? prev.until : null };
     renderPeriod();
+    let next;
     try {
-      const { data, error } = await c.functions.invoke('fx-period', { body: { ccy: cur, days, force: !!force } });
+      const { data, error } = await c.functions.invoke('fx-period', { body: { ccy: only, days, force: !!force } });
       if (error || !data || !data.ok) throw new Error((data && data.error) || (error && error.message) || 'analyse indisponible');
-      periods[k] = { result: data.result, until: data.until || Date.now() };
+      next = { results: { ...((prev && only !== 'ALL') ? prev.results : {}), ...data.results }, errors: data.errors || {}, until: data.until || Date.now() };
     } catch (e) {
-      periods[k] = { error: (e && e.message) || String(e) };
+      next = { results: prev && only !== 'ALL' ? prev.results : {}, errors: {}, error: (e && e.message) || String(e), until: prev ? prev.until : null };
     }
-    if (mode !== 'session' && MODES[mode].days === days && ccy === cur) renderPeriod();
+    periods[days] = next;
+    if (mode !== 'session' && MODES[mode].days === days) renderPeriod();
   }
 
   /* ---------------- bandeau : bouton calendrier + onglets de devises ---------------- */
@@ -177,7 +187,7 @@
       if (opt) { toggleMenu(false); setMode(opt.dataset.mode); return; }
       const tab = t.closest('[data-rcp-ccy]');
       if (tab) {
-        if (tab.dataset.rcpCcy !== ccy) { ccy = tab.dataset.rcpCcy; lsSet(LS_CCY, ccy); syncChrome(); loadPeriod(false); }
+        if (tab.dataset.rcpCcy !== ccy) { ccy = tab.dataset.rcpCcy; lsSet(LS_CCY, ccy); syncChrome(); if (mode !== 'session') renderPeriod(); }
         return;
       }
       const h = t.closest('.un-item-head');
@@ -188,7 +198,7 @@
         h.nextElementSibling.hidden = !open;
         return;
       }
-      if (t.closest('.rcp-retry')) { loadPeriod(true); return; }
+      if (t.closest('.rcp-retry')) { loadPeriod(false); return; }
       toggleMenu(false);
     });
     document.addEventListener('click', (ev) => { if (built && !ev.target.closest('.rcp-tools')) toggleMenu(false); });
