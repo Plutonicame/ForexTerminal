@@ -832,7 +832,10 @@
     let dirty = false;
     ['trump', ...SECTIONS.filter((x) => openSections.has(x.key)).map((x) => x.key)].forEach((k) => {
       const m = owMax[k];
-      if (m && (!seen[k] || m > seen[k])) { seen[k] = m; dirty = true; }
+      // une news arrivée après 22 h n'est pas comptée comme vue le soir : elle reste « nouvelle » le lendemain matin
+      const cut22 = new Date(); cut22.setHours(22, 0, 0, 0);
+      const v = m && Date.parse(m) > cut22.getTime() ? new Date(cut22.getTime() - 1000).toISOString() : m;
+      if (v && (!seen[k] || v > seen[k])) { seen[k] = v; dirty = true; }
     });
     if (dirty) lsSet(LS_OW_SEEN, JSON.stringify(seen));
   }
@@ -892,9 +895,12 @@
     host.innerHTML = '<p class="speeches-empty">Chargement…</p>';
     loadHome(owFilter());
   }
+  // Overwatch : depuis hier 22 h (ce qui est tombé le soir est « remis » le lendemain matin) jusqu'à ce soir minuit
   function owFilter() {
     const d = new Date(); d.setHours(0, 0, 0, 0);
-    return { startMs: d.getTime(), endMs: d.getTime() + 86400000, currencies: null, label: 'Aujourd\'hui' };
+    const start = new Date(d.getTime()); start.setDate(start.getDate() - 1); start.setHours(22, 0, 0, 0);
+    const end = new Date(d.getTime()); end.setDate(end.getDate() + 1);
+    return { startMs: start.getTime(), endMs: end.getTime(), currencies: null, label: 'Depuis hier 22 h' };
   }
   function renderOverwatch(lists) {
     owRendered = true;
@@ -962,7 +968,7 @@
         news('fj'), news('investinglive'), news('investing'), news('bloomberg'), news('reuters'), news('nyt'), news('yahoo'), news('cnbc'), news('wsj'), news('ft'),
         c.from('bank_research').select('id,bank,title,title_fr,url,published_at,summary,analyzed_at').gte('published_at', startIso).lt('published_at', endIso).order('published_at', { ascending: false }).limit(10),
         wantUsd
-          ? c.from('trump_posts').select('id,posted_at,text_en,text_fr,title_fr,stars,url').gte('posted_at', startIso).lt('posted_at', endIso).gte('stars', 2).order('posted_at', { ascending: false }).limit(60)
+          ? c.from('trump_posts').select('id,posted_at,text_en,text_fr,title_fr,stars,url').gte('posted_at', startIso).lt('posted_at', endIso).order('posted_at', { ascending: false }).limit(60)
           : Promise.resolve({ data: [], error: null }),
       ]);
       const lists = { fj: [], il: [], investing: [], bloomberg: [], reuters: [], nyt: [], yahoo: [], cnbc: [], wsj: [], ft: [], bank: [], trump: [] };
