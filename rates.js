@@ -231,7 +231,7 @@
     { key: 'otherUp', css: 'other', l1: 'Hausse', l2: '50+ pb' },
   ];
   // Même hauteur pour la courbe et le graphique en barres (côte à côte : sinon l'un dépasserait l'autre)
-  function chartH(w) { return (w < 520 && window.innerWidth <= 900) ? 230 : 280; }
+  function chartH(w) { return (w < 520 && window.innerWidth <= 900) ? 340 : 460; }
 
   function setupBars(host, cur) {
     if (!host) return null;
@@ -254,7 +254,7 @@
     const ml = 42; const mr = 12; const mt = 12; const mb = 40;
     const pw = W - ml - mr; const ph = H - mt - mb;
     const y = (v) => mt + ph - (Math.max(0, Math.min(100, v)) / 100) * ph;
-    const slot = pw / BAR_COLS.length; const bw = Math.min(56, slot * 0.62);
+    const slot = pw / BAR_COLS.length; const bw = Math.min(90, slot * 0.7);
     let grid = '';
     [0, 25, 50, 75, 100].forEach((t) => {
       grid += `<line class="rates-grid" x1="${ml}" x2="${W - mr}" y1="${y(t)}" y2="${y(t)}"/><text class="rates-axis" x="${ml - 6}" y="${y(t) + 3}" text-anchor="end">${t} %</text>`;
