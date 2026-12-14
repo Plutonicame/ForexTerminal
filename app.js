@@ -1005,6 +1005,12 @@ function formatCalendarDateTime(iso) {
 
 // Date + heure affichées directement dans le tableau sur grand écran
 // (sur téléphone, c'est le bouton calendrier + bulle qui est utilisé).
+// Dernière ligne d'un jour : son trait du bas est plus épais (séparation entre deux jours)
+function calendarDayEndClass(list, i) {
+  const nx = list[i + 1];
+  return nx && new Date(list[i].event_time).toDateString() !== new Date(nx.event_time).toDateString() ? ' class="calendar-row--dayend"' : '';
+}
+
 function formatCalendarDateInline(iso) {
   const d = new Date(iso);
   const datePart = d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' });
@@ -1095,9 +1101,9 @@ function renderCalendar(code, events, errorNote) {
     return;
   }
 
-  const rows = visibleEvents.map((ev) => {
+  const rows = visibleEvents.map((ev, i) => {
     const impact = ev.impact === 'high' ? 'high' : ev.impact === 'low' ? 'low' : 'medium';
-    return `<tr>
+    return `<tr${calendarDayEndClass(visibleEvents, i)}>
       <td class="calendar-col-date">${escapeHtml(formatCalendarDateInline(ev.event_time))}</td>
       <td class="calendar-col-name">
         <button type="button" class="calendar-date-btn" data-event-time="${escapeHtml(ev.event_time)}" aria-label="Voir la date et l'heure">${CALENDAR_DATE_ICON}</button>
@@ -1635,15 +1641,16 @@ function newsIsReleased(ev) {
 }
 
 function newsTableHtml(events, multi) {
-  // Un seul tableau continu, du plus ancien au plus récent, sans séparation
-  // entre les jours. Sur plusieurs jours, la colonne affiche « date + heure ».
-  const rows = applyEventPresentation(events).map((ev) => {
+  // Un seul tableau continu, du plus ancien au plus récent ; un trait plus épais
+  // sépare un jour du suivant. Sur plusieurs jours, la colonne affiche « date + heure ».
+  const shownEvents = applyEventPresentation(events);
+  const rows = shownEvents.map((ev, i) => {
     const d = new Date(ev.event_time);
     const impact = ev.impact === 'high' ? 'high' : ev.impact === 'low' ? 'low' : 'medium';
     const clock = d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
     const time = multi ? `${newsShortDate(d)} ${clock}` : clock;
 
-    return `<tr>
+    return `<tr${calendarDayEndClass(shownEvents, i)}>
       <td class="calendar-col-date news-col-time">${escapeHtml(time)}</td>
       <td class="calendar-col-name">
         <button type="button" class="calendar-date-btn" data-event-time="${escapeHtml(ev.event_time)}" aria-label="Voir la date et l'heure">${CALENDAR_DATE_ICON}</button>

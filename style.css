@@ -91,6 +91,7 @@
 
   --calendar-bg: var(--bg-card);
   --calendar-border: var(--border-dim);
+  --calendar-day-line: #555555;
   --calendar-row-hover-bg: #222222;
   --calendar-head-bg: var(--bg);
   --calendar-head-text: var(--text-dim);
@@ -885,6 +886,11 @@ button {
 
 .calendar-table tbody tr:last-child td {
   border-bottom: none;
+}
+
+/* Changement de jour : trait plus épais sous la dernière ligne du jour */
+.calendar-table tbody tr.calendar-row--dayend td {
+  border-bottom: 3px solid var(--calendar-day-line, var(--calendar-border));
 }
 
 /* Ligne survolée (ou touchée sur téléphone) */
