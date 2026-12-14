@@ -5483,9 +5483,10 @@ button.sq-btn.is-on, button.sq-btn.is-on:hover { background: var(--sqb-on-bg); b
   .rates-chart-main, .rates-bars { flex: none; width: 100%; }
 }
 .rates-bars-title { margin: 2px 0 6px; font-family: var(--mono); font-size: 11px; font-weight: 600; letter-spacing: 1px; text-transform: uppercase; color: var(--rates-chart-sub); }
-.rates-bars-svg { width: 100%; height: auto; display: block; }
+.rates-bars-host { width: 100%; min-height: 60px; }
+.rates-bars-svg { display: block; }
 .rates-bars-svg .rates-grid { stroke: var(--rates-grid); stroke-width: 1; }
 .rates-bars-svg .rates-axis { fill: var(--rates-axis); font-family: var(--mono); font-size: 9.5px; }
 .rates-bar--none { fill: var(--rates-none); } .rates-bar--up { fill: var(--rates-up); }
 .rates-bar--down { fill: var(--rates-down); } .rates-bar--other { fill: var(--rates-other); }
-.rates-bar-val { fill: var(--text); font-family: var(--mono); font-size: 11px; font-weight: 700; }
+.rates-bar-val { fill: var(--text); font-family: var(--mono); font-size: 10px; font-weight: 700; }

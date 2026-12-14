@@ -205,12 +205,14 @@
           </div>
           <div class="rates-bars">
             <h4 class="rates-bars-title">Attentes par issue · maintenant</h4>
-            ${barsSvg(cur)}
+            <div class="rates-bars-host"></div>
           </div>
         </div>
       </div>`;
     if (section._ro) section._ro.disconnect();
+    if (section._ro2) section._ro2.disconnect();
     section._ro = setupChart(section.querySelector('.rates-chart'), series);
+    section._ro2 = setupBars(section.querySelector('.rates-bars-host'), cur);
   }
 
   // Graphique en barres verticales : les 5 issues, de gauche à droite : baisse 50+, baisse 25, aucun changement, hausse 25, hausse 50+.
@@ -222,11 +224,31 @@
     { key: 'up25', css: 'up', l1: 'Hausse', l2: '25 pb' },
     { key: 'otherUp', css: 'other', l1: 'Hausse', l2: '50+ pb' },
   ];
-  function barsSvg(cur) {
-    const W = 380; const H = 270; const ml = 40; const mr = 10; const mt = 16; const mb = 48;
+  // Même hauteur pour la courbe et le graphique en barres (côte à côte : sinon l'un dépasserait l'autre)
+  function chartH(w) { return (w < 520 && window.innerWidth <= 900) ? 230 : 280; }
+
+  function setupBars(host, cur) {
+    if (!host) return null;
+    const draw = () => {
+      const w = Math.floor(host.clientWidth);
+      if (w < 80) return;
+      host._w = w;
+      host.innerHTML = barsSvg(cur, w, chartH(w));
+    };
+    let ro = null;
+    if (window.ResizeObserver) {
+      ro = new ResizeObserver(() => { if (Math.floor(host.clientWidth) !== host._w) draw(); });
+      ro.observe(host);
+    }
+    draw();
+    return ro;
+  }
+
+  function barsSvg(cur, W, H) {
+    const ml = 42; const mr = 12; const mt = 12; const mb = 40;
     const pw = W - ml - mr; const ph = H - mt - mb;
     const y = (v) => mt + ph - (Math.max(0, Math.min(100, v)) / 100) * ph;
-    const slot = pw / BAR_COLS.length; const bw = Math.min(46, slot * 0.62);
+    const slot = pw / BAR_COLS.length; const bw = Math.min(56, slot * 0.62);
     let grid = '';
     [0, 25, 50, 75, 100].forEach((t) => {
       grid += `<line class="rates-grid" x1="${ml}" x2="${W - mr}" y1="${y(t)}" y2="${y(t)}"/><text class="rates-axis" x="${ml - 6}" y="${y(t) + 3}" text-anchor="end">${t} %</text>`;
@@ -237,11 +259,11 @@
       const cx = ml + slot * i + slot / 2;
       const top = y(v); const h = Math.max(v > 0 ? 1.5 : 0, y(0) - top);
       return `<g><rect class="rates-bar rates-bar--${c.css}" x="${cx - bw / 2}" y="${y(0) - h}" width="${bw}" height="${h}" rx="2"><title>${esc(c.l1 + ' ' + c.l2)} : ${pct(raw)}</title></rect>
-        <text class="rates-bar-val" x="${cx}" y="${y(0) - h - 5}" text-anchor="middle">${Number.isFinite(raw) ? raw.toLocaleString('fr-FR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) : '—'}</text>
-        <text class="rates-axis" x="${cx}" y="${H - mb + 15}" text-anchor="middle">${esc(c.l1)}</text>
-        <text class="rates-axis" x="${cx}" y="${H - mb + 27}" text-anchor="middle">${esc(c.l2)}</text></g>`;
+        <text class="rates-bar-val" x="${cx}" y="${y(0) - h - 4}" text-anchor="middle">${Number.isFinite(raw) ? raw.toLocaleString('fr-FR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) : '—'}</text>
+        <text class="rates-axis" x="${cx}" y="${H - mb + 13}" text-anchor="middle">${esc(c.l1)}</text>
+        <text class="rates-axis" x="${cx}" y="${H - mb + 24}" text-anchor="middle">${esc(c.l2)}</text></g>`;
     }).join('');
-    return `<svg class="rates-bars-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Probabilités par issue (0 à 100 %)" preserveAspectRatio="xMidYMid meet">${grid}${bars}</svg>`;
+    return `<svg class="rates-bars-svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Probabilités par issue (0 à 100 %)">${grid}${bars}</svg>`;
   }
 
   function renderAll() {
@@ -320,7 +342,7 @@
   function paint(host) {
     const series = host._series;
     const W = host._w;
-    const H = W < 520 ? 230 : 280;
+    const H = chartH(W);
     const ml = 42, mr = 12, mt = 12, mb = 26;
     const pw = W - ml - mr;
     const ph = H - mt - mb;
