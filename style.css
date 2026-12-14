@@ -5474,10 +5474,14 @@ button.sq-btn.is-on, button.sq-btn.is-on:hover { background: var(--sqb-on-bg); b
 .rcp-chip--news { background: #3a1a1a; color: #ffa8a8; } .rcp-chip--changement { background: #3a3510; color: #fff08a; }
 .rcp-retry { align-self: flex-start; }
 
-/* Attentes de taux : courbes + graphique en barres des 5 issues (toujours en dessous de la courbe) */
-.rates-chart-body { display: flex; flex-direction: column; gap: 18px; }
-.rates-chart-main { min-width: 0; }
-.rates-bars { width: 100%; max-width: 460px; margin: 0 auto; }
+/* Attentes de taux : courbes + graphique en barres des 5 issues (un tiers de la largeur à droite sur grand écran, en dessous sur petit écran) */
+.rates-chart-body { display: flex; flex-direction: row; gap: 24px; align-items: flex-start; }
+.rates-chart-main { flex: 2 1 0; min-width: 0; }
+.rates-bars { flex: 1 1 0; min-width: 0; }
+@media (max-width: 900px) {
+  .rates-chart-body { flex-direction: column; gap: 18px; }
+  .rates-chart-main, .rates-bars { flex: none; width: 100%; }
+}
 .rates-bars-title { margin: 2px 0 6px; font-family: var(--mono); font-size: 11px; font-weight: 600; letter-spacing: 1px; text-transform: uppercase; color: var(--rates-chart-sub); }
 .rates-bars-svg { width: 100%; height: auto; display: block; }
 .rates-bars-svg .rates-grid { stroke: var(--rates-grid); stroke-width: 1; }
