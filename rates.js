@@ -10,6 +10,12 @@
  * et un graphique de l'évolution des probabilités ; l'infobulle apparaît au survol (ou au toucher).
  * À droite du graphique (en dessous s'il n'y a pas la place) : 5 barres verticales (baisse 50+, baisse 25, aucun changement,
  * hausse 25, hausse 50+) avec une échelle de 0 à 100 %.
+ *
+ * RÈGLE TRÈS IMPORTANTE (mise en page, ne pas casser) :
+ *  1. Quand la courbe d'historique et le graphique en barres sont CÔTE À CÔTE (écran > 900 px), ils font TOUJOURS la même
+ *     hauteur (chartH() sert aux deux : pas d'espace en trop sous l'un ou l'autre).
+ *  2. Le graphique en barres prend TOUJOURS un tiers de la largeur (la courbe : deux tiers). Le reste s'adapte tout seul.
+ *  3. Écran <= 900 px (vertical / téléphone) : le graphique en barres passe sous la courbe, en pleine largeur.
  * Si Polymarket n'a pas de marché pour la banque, l'onglet l'indique.
  *
  * La section s'insère dans le panneau de la devise, juste après le calendrier, avant les discours.
