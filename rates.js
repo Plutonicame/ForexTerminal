@@ -8,6 +8,8 @@
  * Des boutons dans le bandeau (« Octobre », « Novembre »...) permettent de passer de l'une à l'autre.
  * Affiche : 4 cases KPI (aucun changement / hausse de 25 pb / baisse de 25 pb / autre = 50 pb ou plus)
  * et un graphique de l'évolution des probabilités ; l'infobulle apparaît au survol (ou au toucher).
+ * À droite du graphique (en dessous s'il n'y a pas la place) : 5 barres verticales (baisse 50+, baisse 25, aucun changement,
+ * hausse 25, hausse 50+) avec une échelle de 0 à 100 %.
  * Si Polymarket n'a pas de marché pour la banque, l'onglet l'indique.
  *
  * La section s'insère dans le panneau de la devise, juste après le calendrier, avant les discours.
@@ -196,11 +198,50 @@
           </div>
           ${/^https:\/\//i.test(row.event_url || '') ? `<a class="rates-link" href="${esc(row.event_url)}" target="_blank" rel="noopener noreferrer">Voir sur Polymarket</a>` : ''}
         </div>
-        <div class="rates-chart"></div>
-        <div class="rates-legend">${legend}</div>
+        <div class="rates-chart-body">
+          <div class="rates-chart-main">
+            <div class="rates-chart"></div>
+            <div class="rates-legend">${legend}</div>
+          </div>
+          <div class="rates-bars">
+            <h4 class="rates-bars-title">Attentes par issue · maintenant</h4>
+            ${barsSvg(cur)}
+          </div>
+        </div>
       </div>`;
     if (section._ro) section._ro.disconnect();
     section._ro = setupChart(section.querySelector('.rates-chart'), series);
+  }
+
+  // Graphique en barres verticales : les 5 issues, de gauche à droite : baisse 50+, baisse 25, aucun changement, hausse 25, hausse 50+.
+  // Échelle de 0 % (en bas) à 100 % (en haut).
+  const BAR_COLS = [
+    { key: 'otherDown', css: 'other', l1: 'Baisse', l2: '50+ pb' },
+    { key: 'down25', css: 'down', l1: 'Baisse', l2: '25 pb' },
+    { key: 'none', css: 'none', l1: 'Aucun', l2: 'changement' },
+    { key: 'up25', css: 'up', l1: 'Hausse', l2: '25 pb' },
+    { key: 'otherUp', css: 'other', l1: 'Hausse', l2: '50+ pb' },
+  ];
+  function barsSvg(cur) {
+    const W = 380; const H = 270; const ml = 40; const mr = 10; const mt = 16; const mb = 48;
+    const pw = W - ml - mr; const ph = H - mt - mb;
+    const y = (v) => mt + ph - (Math.max(0, Math.min(100, v)) / 100) * ph;
+    const slot = pw / BAR_COLS.length; const bw = Math.min(46, slot * 0.62);
+    let grid = '';
+    [0, 25, 50, 75, 100].forEach((t) => {
+      grid += `<line class="rates-grid" x1="${ml}" x2="${W - mr}" y1="${y(t)}" y2="${y(t)}"/><text class="rates-axis" x="${ml - 6}" y="${y(t) + 3}" text-anchor="end">${t} %</text>`;
+    });
+    const bars = BAR_COLS.map((c, i) => {
+      const raw = Number(cur[c.key]);
+      const v = Number.isFinite(raw) ? raw : 0;
+      const cx = ml + slot * i + slot / 2;
+      const top = y(v); const h = Math.max(v > 0 ? 1.5 : 0, y(0) - top);
+      return `<g><rect class="rates-bar rates-bar--${c.css}" x="${cx - bw / 2}" y="${y(0) - h}" width="${bw}" height="${h}" rx="2"><title>${esc(c.l1 + ' ' + c.l2)} : ${pct(raw)}</title></rect>
+        <text class="rates-bar-val" x="${cx}" y="${y(0) - h - 5}" text-anchor="middle">${Number.isFinite(raw) ? raw.toLocaleString('fr-FR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) : '—'}</text>
+        <text class="rates-axis" x="${cx}" y="${H - mb + 15}" text-anchor="middle">${esc(c.l1)}</text>
+        <text class="rates-axis" x="${cx}" y="${H - mb + 27}" text-anchor="middle">${esc(c.l2)}</text></g>`;
+    }).join('');
+    return `<svg class="rates-bars-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Probabilités par issue (0 à 100 %)" preserveAspectRatio="xMidYMid meet">${grid}${bars}</svg>`;
   }
 
   function renderAll() {
