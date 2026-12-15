@@ -14,18 +14,14 @@
 (function () {
   const PANEL_ID = 'tab-indicator';
   const FX_POLL_MS = 60 * 1000;
-  const YC_POLL_MS = 10 * 60 * 1000;
   const CURRENCIES = ['USD', 'EUR', 'GBP', 'JPY', 'CAD', 'CHF', 'AUD', 'NZD'];
-  const TENORS = ['1 Mo', '1.5 Mo', '2 Mo', '3 Mo', '4 Mo', '6 Mo', '1 Yr', '2 Yr', '3 Yr', '5 Yr', '7 Yr', '10 Yr', '20 Yr', '30 Yr'];
   const NS = 'http://www.w3.org/2000/svg';
   const DAY = 86400;
 
   let fxData = null;
-  let ycData = null;
   const hidden = new Set();
   let wrapFx = null;
   const fxInsts = [];
-  let wrapYc = null;
   let wrapHm = null;
   let hmMounted = null;
   // S&P 500, Nasdaq 100 et DAX : vrai widget TradingView (« dataSource »). Euro Stoxx 50, CAC 40 et Nikkei 225 (own: true) : le widget
@@ -49,7 +45,6 @@
   let hmSel = 'SPX500';
   try { const v = localStorage.getItem('fxt-indicator-heat'); if (HEAT_INDEX.some((x) => x.id === v)) hmSel = v; } catch (e) { /* stockage indisponible */ }
   let busyFx = false;
-  let busyYc = false;
 
   try { JSON.parse(localStorage.getItem('fxt-indicator-hidden') || '[]').forEach((c) => hidden.add(c)); } catch (e) { /* stockage indisponible */ }
   function saveHidden() { try { localStorage.setItem('fxt-indicator-hidden', JSON.stringify([...hidden])); } catch (e) { /* ignoré */ } }
@@ -100,13 +95,6 @@
       </div>
       <div class="fxs-legend" data-fxs-legend></div>
       <div class="fxs-chart" data-fxs-chart><p class="ind-empty">Chargement…</p></div>`;
-    wrapYc = el('div', 'yc-wrap');
-    wrapYc.innerHTML = `
-      <div class="speeches-toolbar">
-        <span class="speeches-toolbar-title">Courbe des taux américains</span>
-        <span class="speeches-toolbar-info" data-yc-info>Trésor américain · de 1 mois à 30 ans</span>
-      </div>
-      <div class="yc-chart" data-yc-chart><p class="ind-empty">Chargement…</p></div>`;
     wrapHm = el('div', 'hm-wrap');
     wrapHm.innerHTML = `
       <div class="speeches-toolbar">
@@ -115,7 +103,6 @@
         <select class="hm-select" data-hm-period aria-label="Période de la variation">${HEAT_PERIOD.map((x) => `<option value="${x.id}"${x.id === hmPer ? ' selected' : ''}>${x.label}</option>`).join('')}</select>
       </div>
       <div class="hm-chart" data-hm-chart></div>`;
-    panel.insertBefore(wrapYc, panel.firstChild);
     panel.insertBefore(wrapFx, panel.firstChild);
     panel.appendChild(wrapHm);
     wrapHm.querySelector('[data-hm-select]').addEventListener('change', (ev) => {
@@ -133,7 +120,7 @@
     const inst = newFxInst(wrapFx, false);
     if (window.ResizeObserver) {
       let t = null;
-      new ResizeObserver(() => { clearTimeout(t); t = setTimeout(() => { if (!panel.hidden) { renderFx(inst); renderYc(); renderHeat(); } }, 120); }).observe(panel);
+      new ResizeObserver(() => { clearTimeout(t); t = setTimeout(() => { if (!panel.hidden) { renderFx(inst); renderHeat(); } }, 120); }).observe(panel);
     }
   }
 
@@ -637,78 +624,12 @@
     } catch (e) { console.warn('indicator.js fx', e); } finally { busyFx = false; }
   }
 
-  /* ---------------- Courbe des taux ---------------- */
-  function renderYc() {
-    if (!wrapYc) return;
-    const host = wrapYc.querySelector('[data-yc-chart]');
-    const rows = ycData;
-    if (!rows || !rows.length) { host.innerHTML = '<p class="ind-empty">Courbe indisponible pour le moment.</p>'; return; }
-    const cur = rows[0].rates; const prev = rows[1] ? rows[1].rates : null;
-    const vals = TENORS.map((t) => cur[t]).filter((v) => typeof v === 'number');
-    const W = Math.max(320, host.clientWidth || 800);
-    const H = W < 560 ? 260 : 300;
-    const m = { l: 54, r: 10, t: 12, b: 30 };
-    const mn = Math.min.apply(null, vals); const mx = Math.max.apply(null, vals);
-    const step = niceStep((mx - mn) + 0.4, 6);
-    const y0 = Math.floor((mn - 0.15) / step) * step; const y1 = Math.ceil((mx + 0.1) / step) * step;
-    const Y = (v) => m.t + (1 - (v - y0) / (y1 - y0)) * (H - m.t - m.b);
-    host.innerHTML = '';
-    const root = svg('svg', { viewBox: `0 0 ${W} ${H}`, width: W, height: H, role: 'img', 'aria-label': 'Courbe des taux du Trésor américain' }, host);
-    const defs = svg('defs', {}, root);
-    const g = svg('linearGradient', { id: 'ycGrad', x1: 0, y1: 0, x2: 0, y2: 1 }, defs);
-    svg('stop', { offset: '0%', 'stop-color': cssVar('--yc-bar-top', '#4d94ff') }, g);
-    svg('stop', { offset: '100%', 'stop-color': cssVar('--yc-bar-bottom', '#0062d2') }, g);
-    const grid = cssVar('--yc-grid', '#2a2a2a'); const txt = cssVar('--yc-text', '#9a9a9a');
-    for (let v = y0; v <= y1 + step / 2; v += step) {
-      const y = Y(v);
-      svg('line', { x1: m.l, x2: W - m.r, y1: y, y2: y, stroke: grid, 'stroke-width': 1 }, root);
-      const t = svg('text', { x: m.l - 8, y: y + 4, 'text-anchor': 'end', fill: txt, 'font-size': 11, 'font-family': 'var(--mono)' }, root);
-      t.textContent = v.toFixed(2) + '%';
-    }
-    const n = TENORS.length; const slot = (W - m.l - m.r) / n; const bw = Math.min(46, slot * 0.64);
-    const tip = el('div', 'ind-tip', '', host); tip.hidden = true;
-    TENORS.forEach((t, i) => {
-      const v = cur[t]; if (typeof v !== 'number') return;
-      const cx = m.l + slot * (i + 0.5); const y = Y(v);
-      const bar = svg('rect', { x: cx - bw / 2, y, width: bw, height: Math.max(1, H - m.b - y), rx: 2, fill: 'url(#ycGrad)', class: 'yc-bar' }, root);
-      const lab = svg('text', { x: cx, y: H - 10, 'text-anchor': 'middle', fill: txt, 'font-size': slot < 44 ? 9 : 11, 'font-family': 'var(--mono)' }, root);
-      lab.textContent = t;
-      const show = () => {
-        const d = prev && typeof prev[t] === 'number' ? Math.round((v - prev[t]) * 100) : null;
-        tip.innerHTML = `<b>${t}</b><span>${v.toFixed(2)}%</span>` + (d == null ? '' : `<span>Veille : ${d >= 0 ? '+' : '−'}${Math.abs(d)} pb</span>`);
-        tip.hidden = false;
-        const hw = host.clientWidth; const left = cx * (host.clientWidth / W);
-        tip.style.left = (left + 140 > hw ? left - 140 : left + 12) + 'px'; tip.style.top = Math.max(4, y * (host.clientHeight / H) - 20) + 'px';
-      };
-      bar.addEventListener('pointerenter', show); bar.addEventListener('pointerdown', show);
-      bar.addEventListener('pointerleave', () => { tip.hidden = true; });
-    });
-    const info = wrapYc.querySelector('[data-yc-info]');
-    if (info) {
-      const d = new Date(rows[0].obs_date + 'T12:00:00');
-      info.textContent = `Trésor américain · clôture du ${d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })} · de 1 mois à 30 ans`;
-    }
-  }
-
-  async function loadYc() {
-    if (busyYc) return;
-    busyYc = true;
-    try {
-      const c = await client();
-      if (!c || !wrapYc) return;
-      const { data, error } = await c.from('yield_curve').select('obs_date,rates').order('obs_date', { ascending: false }).limit(2);
-      if (error) throw error;
-      const sig = (data || []).map((r) => r.obs_date).join('|') + JSON.stringify(data && data[0] ? data[0].rates : '');
-      if (sig !== (ycData && ycData.sig)) { ycData = data || []; ycData.sig = sig; renderYc(); }
-    } catch (e) { console.warn('indicator.js yc', e); } finally { busyYc = false; }
-  }
-
   /* ---------------- Navigation ---------------- */
   function refresh(tabId) {
     if (tabId && tabId !== PANEL_ID) return;
     build();
-    loadFx(); loadYc(); mountHeat();
-    setTimeout(() => { renderFx(); renderYc(); }, 60);
+    loadFx(); mountHeat();
+    setTimeout(() => { renderFx(); }, 60);
   }
   window.Indicator = { refresh, mountFx, reloadFx: loadFx };
   // changement de couleur dans Paramètres > Thème : on redessine les courbes (celles d'Overwatch ont leurs propres couleurs)
@@ -716,9 +637,8 @@
 
   document.addEventListener('DOMContentLoaded', () => {
     build();
-    if (window.Auth) window.Auth.onAuthStateChange((s) => { if (s) { loadFx(); loadYc(); } });
+    if (window.Auth) window.Auth.onAuthStateChange((s) => { if (s) { loadFx(); } });
     const visible = () => { const p = document.getElementById(PANEL_ID); return !!p && !p.hidden && !document.hidden; };
     setInterval(() => { if (visible()) loadFx(); }, FX_POLL_MS);
-    setInterval(() => { if (visible()) loadYc(); }, YC_POLL_MS);
   });
 })();

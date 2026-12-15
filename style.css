@@ -5497,8 +5497,14 @@ button.sq-btn.is-on, button.sq-btn.is-on:hover { background: var(--sqb-on-bg); b
 .yl-chips { margin: 6px 0 8px; }
 .yl-line { height: 460px; min-height: 300px; border: 1px solid var(--mw-tile-border); border-radius: var(--radius-card); overflow: hidden; }
 .yl-line .fxc-main { flex: 1; min-height: 0; }
-.yl-bars { margin-top: 14px; background: var(--yc-bg); border: 1px solid var(--yc-border); border-radius: var(--radius-card); padding: 8px 6px 2px; overflow: hidden; }
+.yl-body { display: flex; flex-direction: column; gap: 14px; }
+.yl-bars { margin-top: 0; background: var(--yc-bg); border: 1px solid var(--yc-border); border-radius: var(--radius-card); padding: 8px 6px 2px; overflow: hidden; }
 .yl-bars-title { margin: 2px 8px 4px; font: 600 11px var(--mono); letter-spacing: 1px; text-transform: uppercase; color: var(--mw-text); }
 .yl-bars-host svg { display: block; max-width: 100%; height: auto; }
 .yl-empty { padding: 18px 4px; color: var(--text-dim); font: 13px var(--mono); }
 @media (max-width: 700px) { .yl-line { height: 360px; } }
+@media (min-width: 1700px) {
+  .yl-body { flex-direction: row; align-items: stretch; }
+  .yl-line { flex: 3 1 0; min-width: 0; }
+  .yl-bars { flex: 2 1 0; min-width: 0; }
+}

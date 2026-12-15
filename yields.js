@@ -8,6 +8,7 @@
  *     échéance (1 mois, 3 mois, 6 mois, 1 an, 2 ans, 5 ans, 7 ans, 10 ans, 20 ans, 30 ans), puis EN DESSOUS le graphique en
  *     bâtons des rendements par échéance (comme la courbe des taux américains de la fenêtre Indicator).
  *   - Les échéances se cochent / décochent avec les pastilles au-dessus du graphique (comme la force des devises).
+ * Écran très large (>= 1700 px) : courbes à gauche et bâtons à droite, côte à côte, même hauteur ; sinon bâtons sous les courbes.
  * Données : table bond_yields (robot bond-yields-bot : Trésor US, BCE, Banque d'Angleterre, ministère des Finances du Japon,
  * Banque du Canada). AUD, NZD et CHF : pas de source gratuite accessible pour l'instant (message affiché).
  */
@@ -29,6 +30,7 @@
   };
   const RANGES = [{ l: '1M', d: 30 }, { l: '3M', d: 91 }, { l: '6M', d: 182 }, { l: '1A', d: 365 }, { l: '2A', d: 730 }, { l: 'Tout', d: 0 }];
   const DEFAULT_RANGE = 365;
+  const SIDE_MIN = 1700; // largeur d'écran à partir de laquelle courbes et bâtons sont côte à côte (écrans ultra larges)
   const AXIS_W = 62; const AXIS_H = 26;
   const LS_HIDDEN = 'fxt-yields-hidden';
   const DAY = 86400000;
@@ -287,7 +289,10 @@
   function renderBars(host, code) {
     const r = rows[code];
     if (!r || !r.d.length) { host.innerHTML = ''; return; }
-    const W = Math.max(300, host.clientWidth || 800); const H = W < 560 ? 280 : 320;
+    const W = Math.max(300, host.clientWidth || 800);
+    // très grand écran : courbes et bâtons côte à côte, à la même hauteur (voir style.css)
+    const ln = host.closest('.yl-body') && host.closest('.yl-body').querySelector('.yl-line');
+    const H = window.innerWidth >= SIDE_MIN && ln && ln.clientHeight > 0 ? Math.max(260, ln.clientHeight - 46) : (W < 560 ? 280 : 320);
     const cur = {}; const prev = {}; let lastIdx = -1;
     r.tenors.forEach((t) => {
       const arr = r.y[t]; let i = arr.length - 1; while (i >= 0 && arr[i] == null) i--;
@@ -339,8 +344,10 @@
     p.el.innerHTML = `<h3 class="cw-title">${code}</h3>
       <div class="yl-info"></div>
       <div class="fxs-legend yl-chips"></div>
-      <div class="yl-line"></div>
-      <div class="yl-bars"><div class="yl-bars-title">Rendements par échéance · dernier jour connu</div><div class="yl-bars-host"></div></div>`;
+      <div class="yl-body">
+        <div class="yl-line"></div>
+        <div class="yl-bars"><div class="yl-bars-title">Rendements par échéance · dernier jour connu</div><div class="yl-bars-host"></div></div>
+      </div>`;
     p.mode = 'full';
     p.chips = p.el.querySelector('.yl-chips');
     p.chips.addEventListener('click', (ev) => {
