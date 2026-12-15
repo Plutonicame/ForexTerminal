@@ -8,7 +8,7 @@
  * ce sera ajouté plus tard si besoin (ex. cache des réponses API).
  */
 
-const CACHE_VERSION = 'fx-terminal-shell-v216';
+const CACHE_VERSION = 'fx-terminal-shell-v217';
 
 const APP_SHELL = [
   './',
@@ -29,6 +29,7 @@ const APP_SHELL = [
   './indicator.js',
   './overwatch.js',
   './rates.js',
+  './yields.js',
   './cot.js',
   './retail.js',
   './fundamental.js',

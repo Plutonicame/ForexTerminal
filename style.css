@@ -5491,3 +5491,14 @@ button.sq-btn.is-on, button.sq-btn.is-on:hover { background: var(--sqb-on-bg); b
 .rates-bar--none { fill: var(--rates-none); } .rates-bar--up { fill: var(--rates-up); }
 .rates-bar--down { fill: var(--rates-down); } .rates-bar--other { fill: var(--rates-other); }
 .rates-bar-val { fill: var(--text); font-family: var(--mono); font-size: 10px; font-weight: 700; }
+
+/* Fenêtre « Rendement » : courbes des rendements (style Market Watch) + graphique en bâtons dessous */
+.yl-info { margin: 4px 0 6px; font: 11px var(--mono); color: var(--mw-text); }
+.yl-chips { margin: 6px 0 8px; }
+.yl-line { height: 460px; min-height: 300px; border: 1px solid var(--mw-tile-border); border-radius: var(--radius-card); overflow: hidden; }
+.yl-line .fxc-main { flex: 1; min-height: 0; }
+.yl-bars { margin-top: 14px; background: var(--yc-bg); border: 1px solid var(--yc-border); border-radius: var(--radius-card); padding: 8px 6px 2px; overflow: hidden; }
+.yl-bars-title { margin: 2px 8px 4px; font: 600 11px var(--mono); letter-spacing: 1px; text-transform: uppercase; color: var(--mw-text); }
+.yl-bars-host svg { display: block; max-width: 100%; height: auto; }
+.yl-empty { padding: 18px 4px; color: var(--text-dim); font: 13px var(--mono); }
+@media (max-width: 700px) { .yl-line { height: 360px; } }

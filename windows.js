@@ -68,6 +68,7 @@
         { id: 'tab-understand', label: 'Compréhension fondamentale' },
         { id: 'tab-recap', label: 'Session Recap' },
         { id: 'tab-indicator', label: 'Indicator' },
+        { id: 'tab-yields', label: 'Rendement', currency: { win: 'yields', all: 'panels' } },
       ],
     },
     {
