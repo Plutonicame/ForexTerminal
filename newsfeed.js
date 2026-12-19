@@ -909,7 +909,8 @@
     keys.forEach((k) => {
       owMax[k] = lists[k].reduce((m, i) => (i.at > m ? i.at : m), '');
       const base = owBase[k];
-      shown[k] = owShowAll || !base ? lists[k] : lists[k].filter((i) => i.at > base);
+      // Trump : TOUS ses posts de la journée restent affichés (même déjà vus) ; seules les autres sources sont filtrées par « nouveau »
+      shown[k] = k === 'trump' || owShowAll || !base ? lists[k] : lists[k].filter((i) => i.at > base);
       hidden += lists[k].length - shown[k].length;
     });
     const allBtn = (hidden > 0 || owShowAll)
@@ -962,14 +963,12 @@
       if (!box && !owHosts.length) return;
       const startIso = new Date(f.startMs).toISOString();
       const endIso = new Date(f.endMs).toISOString();
-      const wantUsd = !f.currencies || !f.currencies.size || f.currencies.has('USD');
       const news = (source) => c.from('news_items').select('id,feed,title,title_fr,url,published_at').eq('source', source).eq('top', true).gte('published_at', startIso).lt('published_at', endIso).order('published_at', { ascending: false }).limit(150);
       const [fj, il, inv, bbg, reu, nyt, yah, cnb, wsj, ftt, ing, trump] = await Promise.all([
         news('fj'), news('investinglive'), news('investing'), news('bloomberg'), news('reuters'), news('nyt'), news('yahoo'), news('cnbc'), news('wsj'), news('ft'),
         c.from('bank_research').select('id,bank,title,title_fr,url,published_at,summary,analyzed_at').gte('published_at', startIso).lt('published_at', endIso).order('published_at', { ascending: false }).limit(10),
-        wantUsd
-          ? c.from('trump_posts').select('id,posted_at,text_en,text_fr,title_fr,stars,url').gte('posted_at', startIso).lt('posted_at', endIso).order('posted_at', { ascending: false }).limit(60)
-          : Promise.resolve({ data: [], error: null }),
+        // tous les posts de Trump de la période, quelle que soit la devise filtrée
+        c.from('trump_posts').select('id,posted_at,text_en,text_fr,title_fr,stars,url').gte('posted_at', startIso).lt('posted_at', endIso).order('posted_at', { ascending: false }).limit(500),
       ]);
       const lists = { fj: [], il: [], investing: [], bloomberg: [], reuters: [], nyt: [], yahoo: [], cnbc: [], wsj: [], ft: [], bank: [], trump: [] };
       (fj.data || []).forEach((r) => lists.fj.push({ kind: 'fj', tag: '', at: r.published_at, title: r.title_fr || r.title, needTr: !r.title_fr, url: r.url, linkLabel: 'Source' }));
